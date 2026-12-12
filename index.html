@@ -105,13 +105,25 @@
     <div id="joggenBereich" class="card hidden">
       <label for="km" style="margin-top:0">Kilometer (am Stück)</label>
       <input id="km" inputmode="decimal" placeholder="10,4">
-      <div class="hint">Ab 10 km 1 Punkt, ab 25 km 2, ab 62,5 km 3.</div>
+      <div class="hint" id="joggenHinweis">Ab 10 km 1 Punkt, ab 25 km 2, ab 62,5 km 3.</div>
     </div>
 
     <div id="andereBereich" class="card hidden">
       <label for="sport" style="margin-top:0">Sportart</label>
       <select id="sport"></select>
+      <div id="sportKmBereich" class="hidden">
+        <label for="sportKm">Kilometer (am Stück)</label>
+        <input id="sportKm" inputmode="decimal" placeholder="40">
+        <div class="hint" id="sportKmHinweis"></div>
+      </div>
       <div class="hint">Nur eintragen, wenn es laut Regeln zählt (z. B. mind. 1,5 h).</div>
+    </div>
+
+    <div class="card">
+      <label for="trainingDateien" style="margin-top:0">Nachweis (Foto vom Training)</label>
+      <input id="trainingDateien" type="file" accept="image/*,application/pdf" multiple>
+      <div id="trainingDateiListe"></div>
+      <div class="hint" id="trainingDateienInfo"></div>
     </div>
     </div>
 
@@ -178,7 +190,7 @@
 
 <script>
 // LOGIK-START
-// Diese Funktionen ändern den Text von Training/Training.md im gleichen Format,
+// Diese Funktionen ändern den Text der Rohdaten-Notizen im gleichen Format,
 // das auch die Charts in Obsidian lesen.
 
 const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -303,9 +315,17 @@ function einstellungenAus(text) {
   const sport = [];
   const zeilen = text.split(/\r?\n/);
   const t = findeTabelle(zeilen, h => norm(h) === "sportarten");
-  if (t) for (let i = t.start + 1; i < t.ende; i++) {
-    const [k, n] = zellenAus(zeilen[i]);
-    if (k && n && !istTrenner([k, n])) sport.push({ kuerzel: k[0].toUpperCase(), name: n });
+  if (t) {
+    const kopf = zellenAus(zeilen[t.start]).map(norm);
+    const iKm = kopf.findIndex(k => k.includes("km")), iAuf = kopf.findIndex(k => k.includes("aufschlag")), iMax = kopf.findIndex(k => k.includes("max"));
+    const zahl = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isNaN(n) ? null : n; };
+    for (let i = t.start + 1; i < t.ende; i++) {
+      const z = zellenAus(zeilen[i]);
+      const [k, n] = z;
+      if (!k || !n || istTrenner([k, n])) continue;
+      const km = iKm >= 0 ? zahl(z[iKm]) : null;
+      sport.push({ kuerzel: k[0].toUpperCase(), name: n, staffel: km ? { km, aufschlag: (iAuf >= 0 ? zahl(z[iAuf]) : null) ?? 0, max: (iMax >= 0 ? zahl(z[iMax]) : null) || null } : null });
+    }
   }
   const uebungen = [];
   const tu = findeTabelle(zeilen, h => norm(h) === "übungen");
@@ -339,7 +359,7 @@ function betragAus(s) {
 }
 const zelleBetrag = n => (Math.round(n * 100) % 100 ? n.toFixed(2).replace(".", ",") : String(Math.round(n))) + " €";
 
-// Eine Zeile in die Tabelle unter "titel" einfügen (Geld/Einnahmen.md, Geld/Aktien.md).
+// Eine Zeile in die Tabelle unter "titel" einfügen (Geld/Rohdaten/Einnahmen.md, Geld/Rohdaten/Aktien.md).
 // Legt Abschnitt und fehlende Spalten an und sortiert nach Datum, genau wie in Obsidian.
 // werte: { Datum: "2027-01-31", Was: "...", ... }
 function zeileEinfuegen(text, titel, spalten, werte) {
@@ -413,6 +433,35 @@ function verkaufPruefen(text, person, aktie, datum, stueck) {
   if (ps.kosten <= 0.005) return `„${aktie}“ ist bis ${datum.slice(8, 10)}.${datum.slice(5, 7)}. nicht gekauft eingetragen (oder schon ganz verkauft). Bitte zuerst den Kauf eintragen, sonst zählt der Verkauf nicht.`;
   if (stueck && !ps.ohneStueck && stueck > ps.stueck + 1e-9) return `Du hast nur ${String(Math.round(ps.stueck * 1000) / 1000).replace(".", ",")} Stück „${aktie}“, aber ${String(stueck).replace(".", ",")} verkauft eingetragen.`;
   return null;
+}
+// Nachweis-Links für einen Tag und Sport in "Nachweise <Person>" eintragen (Training/Rohdaten/Nachweise.md)
+function nachweisEintragen(text, person, datum, sport, links) {
+  const titel = `Nachweise ${person}`;
+  const nl = text.includes("\r\n") ? "\r\n" : "\n";
+  const zeilen = text.split(/\r?\n/);
+  const wiki = links.map(l => `[[${l}]]`);
+  const t = findeTabelle(zeilen, h => norm(h) === norm(titel));
+  if (t) {
+    const kopf = zellenAus(zeilen[t.start]).map(norm);
+    const iD = kopf.indexOf("datum"), iS = kopf.indexOf("sport"), iN = kopf.indexOf("nachweis");
+    for (let i = t.start + 1; i < t.ende && iD >= 0 && iS >= 0 && iN >= 0; i++) {
+      const z = zellenAus(zeilen[i]);
+      if (istTrenner(z) || z[iD] !== datum || norm(z[iS]) !== norm(sport)) continue;
+      while (z.length < kopf.length) z.push("");
+      z[iN] = [z[iN], ...wiki].filter(Boolean).join(" ");
+      zeilen[i] = zeileAus(z);
+      return zeilen.join(nl);
+    }
+  }
+  return zeileEinfuegen(text, titel, ["Datum", "Sport", "Nachweis"], { Datum: datum, Sport: sport, Nachweis: wiki.join(" ") });
+}
+// Text wie „Ab 10 km 1 Punkt, ab 25 km 2, ab 62,5 km 3“ aus der Staffel in den Einstellungen
+function stufenText(st) {
+  if (!st) return "";
+  const f = n => String(Math.round(n * 10) / 10).replace(".", ",");
+  const stufen = [];
+  for (let g = st.km, i = 0; i < Math.min(st.max || 3, 5) && (i === 0 || st.aufschlag > 0); g *= 1 + st.aufschlag / 100, i++) stufen.push(`${i ? "ab" : "Ab"} ${f(g)} km ${i + 1} Punkt${i ? "e" : ""}`);
+  return stufen.join(", ") + (st.max ? `, höchstens ${st.max}.` : " …");
 }
 // LOGIK-ENDE
 
@@ -525,6 +574,13 @@ function zeigeGewinn() {
   $("geldGewinn").textContent = e !== null ? `Gewinn: ${zelleBetrag(e - (k ?? 0))}` : "";
 }
 
+// km-Feld nur bei Sportarten, die in den Einstellungen Punkte nach km haben
+function zeigeSportKm() {
+  const sp = daten.sport.find(x => x.kuerzel === $("sport").value);
+  $("sportKmBereich").classList.toggle("hidden", !sp?.staffel);
+  $("sportKmHinweis").textContent = sp?.staffel ? stufenText(sp.staffel) : "";
+}
+
 function satzFeld(ziel, wert = "") {
   const i = document.createElement("input");
   i.inputMode = "numeric"; i.placeholder = "Wdh"; i.value = wert;
@@ -556,20 +612,20 @@ const merken = () => localStorage.setItem("gc-eingabe", JSON.stringify(cfg));
 const heute = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const deDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
-const VERSION = "2026-12-12 v9 (Geld + Nachweise)";
+const VERSION = "2026-12-12 v11 (Punkte-Stufen einstellbar)";
 
 // Lädt Übungen, Personen und Sportarten. Jede Datei einzeln, damit ein Fehler nicht alles leert.
 // Fällt auf die zuletzt erfolgreich geladene Liste zurück und zeigt eine Warnung.
 async function laden() {
   const [log, einst, alt] = await Promise.allSettled([
-    ladeDatei("Training/Gym-Log.md"),
+    ladeDatei("Training/Rohdaten/Gym-Log.md"),
     ladeDatei("Training/Einstellungen.md"),
     ladeDatei("Training/Training.md"), // ältere Versionen hatten das Gym-Log noch hier
   ]);
   const probleme = [];
   if (log.status === "rejected" && log.reason?.status !== 404) probleme.push("Gym-Log.md: " + log.reason.message);
   if (einst.status === "rejected") probleme.push("Einstellungen.md: " + einst.reason.message);
-  if (log.status === "rejected" && log.reason?.status === 404) probleme.push("Training/Gym-Log.md ist noch nicht auf GitHub. Bitte am PC in Obsidian committen und pushen, sonst kann Gym nicht gespeichert werden.");
+  if (log.status === "rejected" && log.reason?.status === 404) probleme.push("Training/Rohdaten/Gym-Log.md ist noch nicht auf GitHub. Bitte am PC in Obsidian committen und pushen, sonst kann Gym nicht gespeichert werden.");
 
   const imLog = [
     ...(log.status === "fulfilled" ? uebungenAus(log.value.text) : []),
@@ -581,6 +637,7 @@ async function laden() {
     if (e.personen.length) neu.personen = e.personen;
     if (e.farben.length) neu.farben = e.farben;
     neu.sport = e.sport.filter(s => !["G", "J"].includes(s.kuerzel));
+    daten.sportAlle = e.sport;
     neu.uebungen = e.uebungen;
     if (e.geldArten.length) neu.geldArten = e.geldArten;
     if (!e.uebungen.length) probleme.push("In Einstellungen.md wurde keine Tabelle „Übungen“ gefunden");
@@ -607,6 +664,9 @@ async function laden() {
 
   if (!daten.sport.length) daten.sport = [{ kuerzel: "K", name: "Kampfsport" }, { kuerzel: "B", name: "Badminton" }, { kuerzel: "R", name: "Radfahren" }, { kuerzel: "S", name: "Schwimmen" }, { kuerzel: "A", name: "Andere" }];
   $("sport").innerHTML = daten.sport.map(s => `<option value="${s.kuerzel}">${s.name}</option>`).join("");
+  const jog = daten.sportAlle?.find(x => x.kuerzel === "J");
+  if (jog?.staffel) $("joggenHinweis").textContent = stufenText(jog.staffel);
+  zeigeSportKm();
   if (!daten.personen.includes(person)) person = "";
   zeichneBereiche();
   zeichnePersonen();
@@ -630,7 +690,7 @@ async function speichern() {
   if (!datum) return status(s, "err", "Bitte ein Datum wählen.");
   if (bereich === "Geld") return speichernGeld(s, datum);
 
-  let aendern, beschreibung, pfad = "Training/Sessions.md";
+  let aendern, beschreibung, pfad = "Training/Rohdaten/Sessions.md";
   if (art === "Gym") {
     const eintraege = [];
     for (const k of document.querySelectorAll(".uebung")) {
@@ -645,7 +705,7 @@ async function speichern() {
     }
     if (!eintraege.length) return status(s, "err", "Bitte mindestens eine Übung ausfüllen.");
     aendern = t => gymEintragen(t, person, datum, eintraege);
-    pfad = "Training/Gym-Log.md";
+    pfad = "Training/Rohdaten/Gym-Log.md";
     beschreibung = `Gym (${eintraege.map(e => `${e.uebung} ${e.wert}`).join(", ")})`;
   } else if (art === "Joggen") {
     const km = $("km").value.trim().replace(".", ",");
@@ -654,19 +714,38 @@ async function speichern() {
     beschreibung = `Joggen ${km} km`;
   } else {
     const k = $("sport").value;
-    aendern = t => sessionEintragen(t, person, datum, k);
-    beschreibung = daten.sport.find(x => x.kuerzel === k)?.name || k;
+    const sp = daten.sport.find(x => x.kuerzel === k);
+    let code = k;
+    beschreibung = sp?.name || k;
+    if (sp?.staffel) {
+      const km = $("sportKm").value.trim().replace(".", ",");
+      if (!/^\d+(,\d+)?$/.test(km)) return status(s, "err", `Bitte bei ${beschreibung} die km als Zahl eintragen.`);
+      code = `${k}${km}`;
+      beschreibung += ` ${km} km`;
+    }
+    aendern = t => sessionEintragen(t, person, datum, code);
   }
 
   $("speichern").disabled = true;
   status(s, "ok", "Speichere …");
   try {
     const r = await speichereMitRetry(pfad, aendern, `Training: ${person} ${deDatum(datum)} ${beschreibung}`);
-    status(s, "ok", `✓ Gespeichert: ${person}, ${deDatum(datum)}, ${beschreibung.replace(/</g, "&lt;")}<br><a href="${r.commit.html_url}" target="_blank">Commit ansehen</a>`);
+    let extra = "";
+    if (auswahl.training.length) {
+      const sportName = art === "Gym" ? (daten.sportAlle?.find(x => x.kuerzel === "G")?.name || "Gym") : art === "Joggen" ? (daten.sportAlle?.find(x => x.kuerzel === "J")?.name || "Joggen") : beschreibung;
+      const links = await nachweiseHochladen(datum, sportName, "training", "Training/Nachweise");
+      status(s, "ok", "Speichere Nachweis …");
+      await speichereMitRetry("Training/Rohdaten/Nachweise.md", t => nachweisEintragen(t, person, datum, sportName, links), `Nachweis: ${person} ${deDatum(datum)} ${sportName}`);
+      extra = `<br>📎 ${links.length} Nachweis${links.length > 1 ? "e" : ""} hochgeladen`;
+      auswahl.training = [];
+      zeigeDateien("training");
+    }
+    status(s, "ok", `✓ Gespeichert: ${person}, ${deDatum(datum)}, ${beschreibung.replace(/</g, "&lt;")}${extra}<br><a href="${r.commit.html_url}" target="_blank">Commit ansehen</a>`);
     $("km").value = "";
+    $("sportKm").value = "";
     await laden();
   } catch (e) {
-    status(s, "err", "Fehler: " + e.message);
+    status(s, "err", "Fehler: " + (e.status === 404 ? "Eine Datei in Training/Rohdaten/ ist noch nicht auf GitHub. Bitte am PC in Obsidian committen und pushen." : e.message));
   } finally {
     $("speichern").disabled = false;
   }
@@ -693,14 +772,15 @@ async function dateiVorbereiten(f) {
   return { ext: ext || "jpg", daten: await f.arrayBuffer() };
 }
 
-// Lädt die ausgewählten Nachweise nach Geld/Nachweise/<Person>/ hoch und gibt die Pfade zurück
-async function nachweiseHochladen(datum, was) {
-  const dateien = [...auswahl];
+// Lädt die ausgewählten Nachweise nach <ordner>/<Person>/ hoch und gibt die Pfade zurück
+async function nachweiseHochladen(datum, was, b = "geld", ordner = "Geld/Nachweise") {
+  const dateien = [...auswahl[b]];
+  if (!dateien.length) return [];
   const pfade = [];
   for (const [n, f] of dateien.entries()) {
     status($("status"), "ok", `Lade Nachweis ${n + 1} von ${dateien.length} hoch …`);
     const { ext, daten: inhalt } = await dateiVorbereiten(f);
-    const basis = `Geld/Nachweise/${person}/${datum}_${slug(was) || "Nachweis"}`;
+    const basis = `${ordner}/${person}/${datum}_${slug(was) || "Nachweis"}`;
     for (let i = 1; ; i++) {
       const pfad = `${basis}${i > 1 ? "-" + i : ""}.${ext}`;
       try {
@@ -725,7 +805,7 @@ async function speichernGeld(s, datum) {
     if (mitKosten && $("geldKosten").value.trim() && kos === null) return status(s, "err", "Bitte die Kosten als Zahl eintragen oder leer lassen.");
     was = $("geldWas").value.trim();
     const artName = $("geldArt").value;
-    pfad = "Geld/Einnahmen.md"; titel = `Einnahmen ${person}`;
+    pfad = "Geld/Rohdaten/Einnahmen.md"; titel = `Einnahmen ${person}`;
     spalten = ["Datum", "Art", "Was", "Einnahme", "Kosten", "Nachweis"];
     werte = { Datum: datum, Art: artName, Was: was, Einnahme: zelleBetrag(ein), Kosten: kos !== null ? zelleBetrag(kos) : "" };
     beschreibung = `${artName}${was ? " " + was : ""} ${zelleBetrag(ein - (kos ?? 0))}`;
@@ -739,7 +819,7 @@ async function speichernGeld(s, datum) {
     if (b === null) return status(s, "err", "Bitte den Betrag als Zahl eintragen.");
     if (stueckText && stueck === null) return status(s, "err", "Bitte die Stückzahl als Zahl eintragen oder leer lassen.");
     const kauf = geldArt === "Aktie kauf";
-    pfad = "Geld/Aktien.md"; titel = `Aktien ${person}`;
+    pfad = "Geld/Rohdaten/Aktien.md"; titel = `Aktien ${person}`;
     spalten = ["Datum", "Aktie", "Stück", "Gekauft", "Verkauft", "Nachweis"];
     werte = { Datum: datum, Aktie: aktie, "Stück": stueck !== null ? String(stueck).replace(".", ",") : "", Gekauft: kauf ? zelleBetrag(b) : "", Verkauft: kauf ? "" : zelleBetrag(b) };
     beschreibung = `${aktie} ${kauf ? "gekauft" : "verkauft"} ${zelleBetrag(b)}`;
@@ -761,8 +841,8 @@ async function speichernGeld(s, datum) {
     const r = await speichereMitRetry(pfad, t => zeileEinfuegen(t, titel, spalten, werte), `Geld: ${person} ${deDatum(datum)} ${beschreibung}`);
     status(s, "ok", `✓ Gespeichert: ${person}, ${deDatum(datum)}, ${beschreibung.replace(/</g, "&lt;")}${links.length ? `<br>📎 ${links.length} Nachweis${links.length > 1 ? "e" : ""} hochgeladen` : "<br>📎 Nachweis fehlt noch (kann man in Obsidian nachreichen)"}<br><a href="${r.commit.html_url}" target="_blank">Commit ansehen</a>`);
     for (const id of ["geldWas", "geldEinnahme", "geldKosten", "geldNachweis", "aktieName", "aktieBetrag", "aktieStueck", "geldDateien"]) $(id).value = "";
-    auswahl = [];
-    zeigeDateien();
+    auswahl.geld = [];
+    zeigeDateien("geld");
     zeigeGewinn();
   } catch (e) {
     status(s, "err", "Fehler: " + (e.status === 404 ? `${pfad} ist noch nicht auf GitHub. Bitte am PC in Obsidian committen und pushen.` : e.message));
@@ -772,24 +852,26 @@ async function speichernGeld(s, datum) {
 }
 
 // Ausgewählte Nachweise (werden erst beim Speichern hochgeladen; mit ✕ wieder entfernen)
-let auswahl = [];
-function zeigeDateien() {
-  const liste = $("geldDateiListe");
+const auswahl = { geld: [], training: [] };
+const DATEI_HINWEIS = {
+  geld: "Wird im Repo unter Geld/Nachweise/ gespeichert und in der Tabelle verlinkt. Bei Verkäufen Kauf und Verkauf auswählen.",
+  training: "Wird unter Training/Nachweise/ gespeichert. Bei Joggen, Radfahren und Schwimmen ist Strava der Nachweis, ein Foto ist freiwillig.",
+};
+function zeigeDateien(b) {
+  const liste = $(`${b}DateiListe`);
   liste.innerHTML = "";
-  auswahl.forEach((f, i) => {
+  auswahl[b].forEach((f, i) => {
     const d = document.createElement("div");
     d.className = "datei";
     const n = document.createElement("span");
     n.textContent = (f.type === "application/pdf" ? "📄 " : "🖼️ ") + f.name;
     const x = document.createElement("button");
     x.className = "icon"; x.textContent = "✕"; x.title = "Nicht hochladen";
-    x.onclick = () => { auswahl.splice(i, 1); zeigeDateien(); };
+    x.onclick = () => { auswahl[b].splice(i, 1); zeigeDateien(b); };
     d.append(n, x);
     liste.appendChild(d);
   });
-  $("geldDateienInfo").textContent = auswahl.length
-    ? "Wird beim Speichern hochgeladen. Mit ✕ wieder entfernen."
-    : "Wird im Repo unter Geld/Nachweise/ gespeichert und in der Tabelle verlinkt. Bei Verkäufen Kauf und Verkauf auswählen.";
+  $(`${b}DateienInfo`).textContent = auswahl[b].length ? "Wird beim Speichern hochgeladen. Mit ✕ wieder entfernen." : DATEI_HINWEIS[b];
 }
 
 async function verbinden() {
@@ -809,10 +891,14 @@ async function verbinden() {
 }
 
 $("datum").value = heute();
+$("sport").onchange = zeigeSportKm;
 $("geldArt").onchange = zeigeGewinn;
 $("geldEinnahme").oninput = zeigeGewinn;
 $("geldKosten").oninput = zeigeGewinn;
-$("geldDateien").onchange = () => { auswahl.push(...$("geldDateien").files); $("geldDateien").value = ""; zeigeDateien(); };
+for (const b of ["geld", "training"]) {
+  $(`${b}Dateien`).onchange = () => { auswahl[b].push(...$(`${b}Dateien`).files); $(`${b}Dateien`).value = ""; zeigeDateien(b); };
+  zeigeDateien(b);
+}
 zeichneBereiche();
 zeichneGeldArten();
 $("plusUebung").onclick = neueUebung;
