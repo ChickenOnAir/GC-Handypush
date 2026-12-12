@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="GC Training">
+<meta name="apple-mobile-web-app-title" content="GC Challenge">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1e1e1e">
-<title>GC Training</title>
+<title>GC Challenge</title>
 <style>
   :root {
     --bg: #1e1e1e; --card: #2a2a2a; --line: #3a3a3a; --text: #eee; --muted: #9a9a9a;
@@ -50,12 +50,20 @@
   .hint { font-size: 0.8em; color: var(--muted); margin-top: 6px; }
   .uebung-kopf { display: flex; justify-content: space-between; align-items: center; }
   .hidden { display: none !important; }
+  .bereiche { margin-bottom: 4px; }
+  .bereiche .chip { font-size: 1.05em; padding: 14px 8px; }
+  .gewinn { margin-top: 10px; font-weight: 700; }
+  .datei { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 10px; background: var(--bg); border-radius: 8px; font-size: 0.9em; }
+  .datei span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .euro { position: relative; }
+  .euro input { padding-right: 34px; }
+  .euro::after { content: "€"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>🏆 GC Training 2027</h1>
+    <h1>🏆 GC Challenge 2027</h1>
     <button class="icon" id="zahnrad" title="Einstellungen">⚙️</button>
   </header>
 
@@ -73,14 +81,19 @@
     <div class="status" id="setupStatus"></div>
   </section>
 
+  <div id="warnung" class="status err hidden" style="display:block"></div>
+
   <!-- Eintragen -->
   <section id="form" class="hidden">
+    <div class="chips bereiche" id="bereiche"></div>
+
     <h2>Wer</h2>
     <div class="chips" id="personen"></div>
 
     <h2>Wann</h2>
     <input type="date" id="datum">
 
+    <div id="trainingBereich">
     <h2>Was</h2>
     <div class="chips" id="arten"></div>
 
@@ -100,10 +113,51 @@
       <select id="sport"></select>
       <div class="hint">Nur eintragen, wenn es laut Regeln zählt (z. B. mind. 1,5 h).</div>
     </div>
+    </div>
+
+    <div id="geldBereich" class="hidden">
+      <h2>Was</h2>
+      <div class="chips" id="geldArten"></div>
+
+      <div id="einnahmeBereich" class="card">
+        <label for="geldArt" style="margin-top:0">Art</label>
+        <select id="geldArt"></select>
+        <div class="hint" id="geldArtHinweis"></div>
+        <label for="geldWas">Was</label>
+        <input id="geldWas" placeholder="z. B. Nebenjob Januar, Sneaker verkauft, Dividende XY">
+        <label for="geldEinnahme">Einnahme</label>
+        <div class="euro"><input id="geldEinnahme" inputmode="decimal" placeholder="Nettolohn, Verkaufspreis oder Dividende"></div>
+        <div id="kostenBereich">
+        <label for="geldKosten">Kosten</label>
+        <div class="euro"><input id="geldKosten" inputmode="decimal" placeholder="z. B. Einkaufspreis"></div>
+        </div>
+        <div class="gewinn" id="geldGewinn"></div>
+      </div>
+
+      <div id="aktieBereich" class="card hidden">
+        <label for="aktieName" style="margin-top:0">Aktie</label>
+        <input id="aktieName" placeholder="Name oder ISIN">
+        <label for="aktieStueck">Stück</label>
+        <input id="aktieStueck" inputmode="decimal" placeholder="Anzahl (wichtig bei Teilverkauf)">
+        <label for="aktieBetrag" id="aktieBetragLabel">Betrag</label>
+        <div class="euro"><input id="aktieBetrag" inputmode="decimal" placeholder="500"></div>
+        <div class="hint" id="aktieHinweis"></div>
+      </div>
+
+      <div id="nachweisBereich" class="card">
+        <label for="geldDateien" style="margin-top:0">Nachweis (Foto, Screenshot oder PDF)</label>
+        <input id="geldDateien" type="file" accept="image/*,application/pdf" multiple>
+        <div id="geldDateiListe"></div>
+        <div class="hint" id="geldDateienInfo">Wird im Repo unter Geld/Nachweise/ gespeichert und in der Tabelle verlinkt. Bei Verkäufen Kauf und Verkauf auswählen.</div>
+        <label for="geldNachweis">Notiz zum Nachweis (optional)</label>
+        <input id="geldNachweis" placeholder="z. B. Lohnabrechnung, Screenshots">
+      </div>
+    </div>
 
     <button class="primary" id="speichern">Speichern</button>
     <div class="status" id="status"></div>
   </section>
+  <div class="hint" id="version" style="text-align:center;margin-top:24px"></div>
 </main>
 
 <template id="uebungVorlage">
@@ -259,7 +313,106 @@ function einstellungenAus(text) {
     const [n, g] = zellenAus(zeilen[i]);
     if (n && !istTrenner([n])) uebungen.push({ name: n, gruppe: g || "Sonstige" });
   }
-  return { personen: liste("personen"), farben: liste("farben"), sport, uebungen };
+  const geldArten = [];
+  const tg = findeTabelle(zeilen, h => norm(h) === "geld-arten");
+  if (tg) {
+    const kopf = zellenAus(zeilen[tg.start]).map(norm);
+    const iN = Math.max(0, kopf.findIndex(k => k === "art" || k === "name")), iH = kopf.indexOf("hinweis"), iK = kopf.indexOf("kosten");
+    for (let i = tg.start + 1; i < tg.ende; i++) {
+      const z = zellenAus(zeilen[i]);
+      const n = z[iN];
+      if (!n || istTrenner(z)) continue;
+      const kosten = iK >= 0 ? /^(ja|j|x|✓|✔|yes|1)$/i.test(z[iK] || "") : ["verkauf", "andere"].includes(norm(n));
+      geldArten.push({ name: n, hinweis: iH >= 0 ? z[iH] || "" : "", kosten });
+    }
+  }
+  return { personen: liste("personen"), farben: liste("farben"), sport, uebungen, geldArten };
+}
+
+// "450", "12,50", "1.234,5" -> Zahl (oder null)
+function betragAus(s) {
+  let t = String(s ?? "").replace(/€/g, "").replace(/\s/g, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : null;
+}
+const zelleBetrag = n => (Math.round(n * 100) % 100 ? n.toFixed(2).replace(".", ",") : String(Math.round(n))) + " €";
+
+// Eine Zeile in die Tabelle unter "titel" einfügen (Geld/Einnahmen.md, Geld/Aktien.md).
+// Legt Abschnitt und fehlende Spalten an und sortiert nach Datum, genau wie in Obsidian.
+// werte: { Datum: "2027-01-31", Was: "...", ... }
+function zeileEinfuegen(text, titel, spalten, werte) {
+  const nl = text.includes("\r\n") ? "\r\n" : "\n";
+  const zeilen = text.split(/\r?\n/);
+  let h = zeilen.findIndex(z => { const m = z.trim().match(/^#+\s+(.*)$/); return m && norm(m[1]) === norm(titel); });
+  if (h < 0) {
+    while (zeilen.length && zeilen[zeilen.length - 1].trim() === "") zeilen.pop();
+    zeilen.push("", `## ${titel}`, "");
+    h = zeilen.length - 2;
+  }
+  let start = h + 1;
+  while (start < zeilen.length && !zeilen[start].trim().startsWith("|") && !/^#+\s/.test(zeilen[start].trim())) start++;
+  if (start >= zeilen.length || !zeilen[start].trim().startsWith("|")) {
+    zeilen.splice(h + 1, 0, "", zeileAus(spalten), zeileAus(spalten.map(() => "---")));
+    start = h + 2;
+  }
+  let ende = start;
+  while (ende < zeilen.length && zeilen[ende].trim().startsWith("|")) ende++;
+  const tab = zeilen.slice(start, ende).map(zellenAus);
+  const kopf = tab[0];
+  let rows = tab.slice(1).filter(z => !istTrenner(z));
+  rows.forEach(z => { while (z.length < kopf.length) z.push(""); });
+  for (const n of spalten) if (!kopf.some(k => norm(k) === norm(n))) { kopf.push(n); rows.forEach(z => z.push("")); }
+  const neu = kopf.map(() => "");
+  for (const [n, v] of Object.entries(werte)) neu[kopf.findIndex(k => norm(k) === norm(n))] = String(v ?? "").replace(/\|/g, "/").trim();
+  rows.push(neu);
+  rows = rows.filter(z => z.some(c => c));
+  const di = kopf.findIndex(k => norm(k) === "datum");
+  const iso = c => { const m = String(c).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); return m ? `${m[1]}-${pad(m[2])}-${pad(m[3])}` : "9999"; };
+  if (di >= 0) rows = rows.map((z, i) => ({ z, i })).sort((a, b) => iso(a.z[di]).localeCompare(iso(b.z[di])) || a.i - b.i).map(x => x.z);
+  zeilen.splice(start, ende - start, zeileAus(kopf), zeileAus(kopf.map(() => "---")), ...rows.map(zeileAus));
+  return zeilen.join(nl);
+}
+// Bestand einer Aktie bis einschließlich datum aus der Tabelle "Aktien <Person>" (gleiche Rechnung wie in Obsidian)
+function aktienBestand(text, person, aktie, bisDatum) {
+  const zeilen = text.split(/\r?\n/);
+  const t = findeTabelle(zeilen, h => norm(h) === norm(`Aktien ${person}`));
+  const ps = { stueck: 0, kosten: 0, ohneStueck: false };
+  if (!t) return ps;
+  const kopf = zellenAus(zeilen[t.start]);
+  const sp = (...n) => kopf.findIndex(k => n.includes(norm(k)));
+  const [iD, iA, iS, iG, iV] = [sp("datum"), sp("aktie", "was"), sp("stück", "stueck", "anzahl"), sp("gekauft", "investiert", "kauf"), sp("verkauft", "verkauf")];
+  const rows = [];
+  for (let i = t.start + 1; i < t.ende; i++) {
+    const z = zellenAus(zeilen[i]);
+    if (istTrenner(z) || norm(z[iA]) !== norm(aktie)) continue;
+    const d = String(z[iD] ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > bisDatum) continue;
+    rows.push({ d, st: betragAus(z[iS]), g: betragAus(z[iG]) ?? 0, v: betragAus(z[iV]) ?? 0 });
+  }
+  rows.sort((a, b) => a.d.localeCompare(b.d) || (b.g ? 1 : 0) - (a.g ? 1 : 0));
+  for (const r of rows) {
+    if (r.g) { ps.kosten += r.g; if (r.st) ps.stueck += r.st; else ps.ohneStueck = true; }
+    if (r.v) {
+      if (ps.kosten <= 0.005) continue; // ungültiger Verkauf, zählt nicht
+      if (r.st && !ps.ohneStueck) {
+        if (r.st > ps.stueck + 1e-9) continue;
+        const anteil = r.st / ps.stueck;
+        ps.kosten -= ps.kosten * anteil; ps.stueck -= r.st;
+        if (ps.stueck <= 1e-9) Object.assign(ps, { stueck: 0, kosten: 0, ohneStueck: false });
+      } else Object.assign(ps, { stueck: 0, kosten: 0, ohneStueck: false });
+    }
+  }
+  return ps;
+}
+
+// Prüft einen Verkauf. Gibt eine Fehlermeldung zurück oder null.
+function verkaufPruefen(text, person, aktie, datum, stueck) {
+  const ps = aktienBestand(text, person, aktie, datum);
+  if (ps.kosten <= 0.005) return `„${aktie}“ ist bis ${datum.slice(8, 10)}.${datum.slice(5, 7)}. nicht gekauft eingetragen (oder schon ganz verkauft). Bitte zuerst den Kauf eintragen, sonst zählt der Verkauf nicht.`;
+  if (stueck && !ps.ohneStueck && stueck > ps.stueck + 1e-9) return `Du hast nur ${String(Math.round(ps.stueck * 1000) / 1000).replace(".", ",")} Stück „${aktie}“, aber ${String(stueck).replace(".", ",")} verkauft eingetragen.`;
+  return null;
 }
 // LOGIK-ENDE
 
@@ -282,6 +435,7 @@ function b64encode(s) {
 async function gh(pfad, opts = {}) {
   const r = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${encodeURI(pfad)}${opts.method ? "" : "?ref=" + encodeURIComponent(cfg.branch)}`, {
     ...opts,
+    cache: "no-store",
     headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
   });
   if (!r.ok) {
@@ -311,9 +465,17 @@ async function speichereMitRetry(pfad, aendern, nachricht) {
 
 // ---------- Oberfläche ----------
 
-let daten = { personen: ["Alex", "Lukas", "Kevin"], farben: ["#3b82f6", "#ef4444", "#22c55e"], sport: [], uebungen: [] };
+let daten = { personen: ["Alex", "Lukas", "Kevin"], farben: ["#3b82f6", "#ef4444", "#22c55e"], sport: [], uebungen: [], geldArten: [] };
 let person = cfg.person || "";
 let art = "Gym";
+let bereich = cfg.bereich === "Geld" ? "Geld" : "Training";
+let geldArt = "Einnahme";
+const STANDARD_GELD_ARTEN = [
+  { name: "Nebenjob", hinweis: "Nettolohn laut Lohnabrechnung", kosten: false },
+  { name: "Verkauf", hinweis: "Einnahme = Verkaufspreis, Kosten = Einkaufspreis", kosten: true },
+  { name: "Dividende", hinweis: "nur von Challenge-Aktien, Betrag nach Steuern", kosten: false },
+  { name: "Andere", hinweis: "andere Nebenverdienste, Kosten abziehen", kosten: true },
+];
 
 function chips(ziel, werte, aktiv, beiKlick, farbe) {
   ziel.innerHTML = "";
@@ -335,6 +497,32 @@ function zeichneArten() {
   $("gymBereich").classList.toggle("hidden", art !== "Gym");
   $("joggenBereich").classList.toggle("hidden", art !== "Joggen");
   $("andereBereich").classList.toggle("hidden", art !== "Andere");
+}
+
+function zeichneBereiche() {
+  chips($("bereiche"), ["Training", "Geld"], bereich, b => { bereich = b; cfg.bereich = b; merken(); zeichneBereiche(); });
+  $("trainingBereich").classList.toggle("hidden", bereich !== "Training");
+  $("geldBereich").classList.toggle("hidden", bereich !== "Geld");
+  $("version").dataset.bereich = bereich;
+}
+function zeichneGeldArten() {
+  chips($("geldArten"), ["Einnahme", "Aktie kauf", "Aktie verkauf"], geldArt, a => { geldArt = a; zeichneGeldArten(); });
+  $("einnahmeBereich").classList.toggle("hidden", geldArt !== "Einnahme");
+  $("aktieBereich").classList.toggle("hidden", !geldArt.startsWith("Aktie"));
+  const kauf = geldArt === "Aktie kauf";
+  $("aktieBetragLabel").textContent = kauf ? "Investiert (inkl. Gebühren)" : "Erhalten (nach Gebühren)";
+  $("aktieHinweis").textContent = kauf ? "Nur mit Geld aus Nebenverdiensten. Nachweis: Kaufabrechnung." : "Der Betrag, der aufs Konto kam. Gewertet wird nur der realisierte Gewinn.";
+  $("geldNachweis").placeholder = geldArt === "Einnahme" ? "z. B. Lohnabrechnung, Screenshots" : kauf ? "Kaufabrechnung" : "Verkaufsabrechnung";
+}
+const artHatKosten = () => daten.geldArten.find(x => x.name === $("geldArt").value)?.kosten ?? true;
+function zeigeGewinn() {
+  const a = daten.geldArten.find(x => x.name === $("geldArt").value);
+  $("geldArtHinweis").textContent = a?.hinweis || "";
+  const mitKosten = artHatKosten();
+  $("kostenBereich").classList.toggle("hidden", !mitKosten);
+  if (!mitKosten) $("geldKosten").value = "";
+  const e = betragAus($("geldEinnahme").value), k = mitKosten ? betragAus($("geldKosten").value) : null;
+  $("geldGewinn").textContent = e !== null ? `Gewinn: ${zelleBetrag(e - (k ?? 0))}` : "";
 }
 
 function satzFeld(ziel, wert = "") {
@@ -368,35 +556,79 @@ const merken = () => localStorage.setItem("gc-eingabe", JSON.stringify(cfg));
 const heute = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const deDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
+const VERSION = "2026-12-12 v9 (Geld + Nachweise)";
+
+// Lädt Übungen, Personen und Sportarten. Jede Datei einzeln, damit ein Fehler nicht alles leert.
+// Fällt auf die zuletzt erfolgreich geladene Liste zurück und zeigt eine Warnung.
 async function laden() {
-  const [training, einst] = await Promise.all([
+  const [log, einst, alt] = await Promise.allSettled([
     ladeDatei("Training/Gym-Log.md"),
-    ladeDatei("Training/Einstellungen.md").catch(() => null),
+    ladeDatei("Training/Einstellungen.md"),
+    ladeDatei("Training/Training.md"), // ältere Versionen hatten das Gym-Log noch hier
   ]);
-  const imLog = uebungenAus(training.text);
-  daten.uebungen = [];
-  if (einst) {
-    const e = einstellungenAus(einst.text);
-    if (e.personen.length) daten.personen = e.personen;
-    if (e.farben.length) daten.farben = e.farben;
-    daten.sport = e.sport.filter(s => !["G", "J"].includes(s.kuerzel));
-    daten.uebungen = e.uebungen;
+  const probleme = [];
+  if (log.status === "rejected" && log.reason?.status !== 404) probleme.push("Gym-Log.md: " + log.reason.message);
+  if (einst.status === "rejected") probleme.push("Einstellungen.md: " + einst.reason.message);
+  if (log.status === "rejected" && log.reason?.status === 404) probleme.push("Training/Gym-Log.md ist noch nicht auf GitHub. Bitte am PC in Obsidian committen und pushen, sonst kann Gym nicht gespeichert werden.");
+
+  const imLog = [
+    ...(log.status === "fulfilled" ? uebungenAus(log.value.text) : []),
+    ...(alt.status === "fulfilled" ? uebungenAus(alt.value.text) : []),
+  ];
+  const neu = { uebungen: [] };
+  if (einst.status === "fulfilled") {
+    const e = einstellungenAus(einst.value.text);
+    if (e.personen.length) neu.personen = e.personen;
+    if (e.farben.length) neu.farben = e.farben;
+    neu.sport = e.sport.filter(s => !["G", "J"].includes(s.kuerzel));
+    neu.uebungen = e.uebungen;
+    if (e.geldArten.length) neu.geldArten = e.geldArten;
+    if (!e.uebungen.length) probleme.push("In Einstellungen.md wurde keine Tabelle „Übungen“ gefunden");
   }
-  for (const u of imLog) if (!daten.uebungen.some(x => norm(x.name) === norm(u))) daten.uebungen.push({ name: u, gruppe: "Sonstige" });
+  for (const u of imLog) if (!neu.uebungen.some(x => norm(x.name) === norm(u))) neu.uebungen.push({ name: u, gruppe: "Sonstige" });
+
+  // Fallback: zuletzt erfolgreich geladene Daten
+  const cache = JSON.parse(localStorage.getItem("gc-eingabe-cache") || "{}");
+  if (neu.uebungen.length) {
+    localStorage.setItem("gc-eingabe-cache", JSON.stringify({ ...cache, ...neu, zeit: new Date().toISOString() }));
+  } else if (cache.uebungen?.length) {
+    neu.uebungen = cache.uebungen;
+    probleme.push(`Zeige die zuletzt geladene Übungsliste (Stand ${new Date(cache.zeit).toLocaleString("de-DE")})`);
+  }
+  daten.uebungen = neu.uebungen;
+  daten.personen = neu.personen ?? cache.personen ?? daten.personen;
+  daten.farben = neu.farben ?? cache.farben ?? daten.farben;
+  daten.sport = neu.sport?.length ? neu.sport : cache.sport?.length ? cache.sport : daten.sport;
+  daten.geldArten = neu.geldArten ?? cache.geldArten ?? STANDARD_GELD_ARTEN;
+  const alteArt = $("geldArt").value;
+  $("geldArt").innerHTML = daten.geldArten.map(a => `<option>${a.name.replace(/</g, "&lt;")}</option>`).join("");
+  if (daten.geldArten.some(a => a.name === alteArt)) $("geldArt").value = alteArt;
+  zeigeGewinn();
+
   if (!daten.sport.length) daten.sport = [{ kuerzel: "K", name: "Kampfsport" }, { kuerzel: "B", name: "Badminton" }, { kuerzel: "R", name: "Radfahren" }, { kuerzel: "S", name: "Schwimmen" }, { kuerzel: "A", name: "Andere" }];
   $("sport").innerHTML = daten.sport.map(s => `<option value="${s.kuerzel}">${s.name}</option>`).join("");
   if (!daten.personen.includes(person)) person = "";
+  zeichneBereiche();
   zeichnePersonen();
   zeichneArten();
+  zeichneGeldArten();
   $("uebungen").innerHTML = "";
   neueUebung();
+
+  const w = $("warnung");
+  w.classList.toggle("hidden", !probleme.length);
+  w.innerHTML = probleme.length ? "⚠️ " + probleme.map(x => x.replace(/</g, "&lt;")).join("<br>⚠️ ") + `<br><button class="ghost" id="neuLaden">Neu laden</button>` : "";
+  if (probleme.length) $("neuLaden").onclick = () => laden().catch(e => status($("status"), "err", e.message));
+  $("version").textContent = `Version ${VERSION} · ${daten.uebungen.length} Übungen`;
+  if ([log, einst, alt].every(x => x.status === "rejected")) throw new Error(probleme.join(", ") || "Keine Verbindung zu GitHub");
 }
 
 async function speichern() {
   const s = $("status");
   const datum = $("datum").value;
-  if (!person) return status(s, "err", "Bitte zuerst oben auswählen, wer trainiert hat.");
+  if (!person) return status(s, "err", bereich === "Geld" ? "Bitte zuerst oben auswählen, wer einträgt." : "Bitte zuerst oben auswählen, wer trainiert hat.");
   if (!datum) return status(s, "err", "Bitte ein Datum wählen.");
+  if (bereich === "Geld") return speichernGeld(s, datum);
 
   let aendern, beschreibung, pfad = "Training/Sessions.md";
   if (art === "Gym") {
@@ -440,6 +672,126 @@ async function speichern() {
   }
 }
 
+const slug = t => String(t ?? "").normalize("NFC").replace(/[^A-Za-z0-9ÄÖÜäöüß]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+const bytesB64 = buf => { const b = new Uint8Array(buf); let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
+
+// Fotos und Screenshots verkleinern (max. 2000 px, JPEG), damit das Repo klein bleibt. PDFs bleiben wie sie sind.
+async function dateiVorbereiten(f) {
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  if (!f.type.startsWith("image/") || f.type === "image/gif") return { ext: ext || "bin", daten: await f.arrayBuffer() };
+  try {
+    const bild = await createImageBitmap(f);
+    const faktor = Math.min(1, 2000 / Math.max(bild.width, bild.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bild.width * faktor); c.height = Math.round(bild.height * faktor);
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bild, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+    if (blob && blob.size < f.size) return { ext: "jpg", daten: await blob.arrayBuffer() };
+  } catch (e) { /* dann Original */ }
+  return { ext: ext || "jpg", daten: await f.arrayBuffer() };
+}
+
+// Lädt die ausgewählten Nachweise nach Geld/Nachweise/<Person>/ hoch und gibt die Pfade zurück
+async function nachweiseHochladen(datum, was) {
+  const dateien = [...auswahl];
+  const pfade = [];
+  for (const [n, f] of dateien.entries()) {
+    status($("status"), "ok", `Lade Nachweis ${n + 1} von ${dateien.length} hoch …`);
+    const { ext, daten: inhalt } = await dateiVorbereiten(f);
+    const basis = `Geld/Nachweise/${person}/${datum}_${slug(was) || "Nachweis"}`;
+    for (let i = 1; ; i++) {
+      const pfad = `${basis}${i > 1 ? "-" + i : ""}.${ext}`;
+      try {
+        await gh(pfad, { method: "PUT", body: JSON.stringify({ message: `Nachweis: ${person} ${deDatum(datum)} ${was}`, content: bytesB64(inhalt), branch: cfg.branch }) });
+        pfade.push(pfad);
+        break;
+      } catch (e) {
+        if (e.status !== 422 || i >= 20) throw new Error(`Nachweis „${f.name}“: ${e.message}`); // 422 = Datei gibt es schon
+      }
+    }
+  }
+  return pfade;
+}
+
+async function speichernGeld(s, datum) {
+  const notiz = $("geldNachweis").value.trim();
+  let pfad, titel, spalten, werte, beschreibung, was;
+  if (geldArt === "Einnahme") {
+    const mitKosten = artHatKosten();
+    const ein = betragAus($("geldEinnahme").value), kos = mitKosten ? betragAus($("geldKosten").value) : null;
+    if (ein === null) return status(s, "err", "Bitte die Einnahme als Zahl eintragen, z. B. 450 oder 12,50.");
+    if (mitKosten && $("geldKosten").value.trim() && kos === null) return status(s, "err", "Bitte die Kosten als Zahl eintragen oder leer lassen.");
+    was = $("geldWas").value.trim();
+    const artName = $("geldArt").value;
+    pfad = "Geld/Einnahmen.md"; titel = `Einnahmen ${person}`;
+    spalten = ["Datum", "Art", "Was", "Einnahme", "Kosten", "Nachweis"];
+    werte = { Datum: datum, Art: artName, Was: was, Einnahme: zelleBetrag(ein), Kosten: kos !== null ? zelleBetrag(kos) : "" };
+    beschreibung = `${artName}${was ? " " + was : ""} ${zelleBetrag(ein - (kos ?? 0))}`;
+    was = was || artName;
+  } else {
+    const aktie = $("aktieName").value.trim();
+    const b = betragAus($("aktieBetrag").value);
+    const stueckText = $("aktieStueck").value.trim();
+    const stueck = betragAus(stueckText);
+    if (!aktie) return status(s, "err", "Bitte den Namen der Aktie eintragen.");
+    if (b === null) return status(s, "err", "Bitte den Betrag als Zahl eintragen.");
+    if (stueckText && stueck === null) return status(s, "err", "Bitte die Stückzahl als Zahl eintragen oder leer lassen.");
+    const kauf = geldArt === "Aktie kauf";
+    pfad = "Geld/Aktien.md"; titel = `Aktien ${person}`;
+    spalten = ["Datum", "Aktie", "Stück", "Gekauft", "Verkauft", "Nachweis"];
+    werte = { Datum: datum, Aktie: aktie, "Stück": stueck !== null ? String(stueck).replace(".", ",") : "", Gekauft: kauf ? zelleBetrag(b) : "", Verkauft: kauf ? "" : zelleBetrag(b) };
+    beschreibung = `${aktie} ${kauf ? "gekauft" : "verkauft"} ${zelleBetrag(b)}`;
+    was = `${aktie} ${kauf ? "Kauf" : "Verkauf"}`;
+  }
+
+  $("speichern").disabled = true;
+  status(s, "ok", "Speichere …");
+  try {
+    // Verkauf nur, wenn die Aktie vorher gekauft wurde
+    if (geldArt === "Aktie verkauf") {
+      const { text } = await ladeDatei(pfad);
+      const fehler = verkaufPruefen(text, person, werte.Aktie, datum, betragAus(werte["Stück"]));
+      if (fehler) { status(s, "err", fehler.replace(/</g, "&lt;")); return; }
+    }
+    const links = await nachweiseHochladen(datum, was);
+    werte.Nachweis = [notiz, ...links.map(l => `[[${l}]]`)].filter(Boolean).join(" ");
+    status(s, "ok", "Speichere …");
+    const r = await speichereMitRetry(pfad, t => zeileEinfuegen(t, titel, spalten, werte), `Geld: ${person} ${deDatum(datum)} ${beschreibung}`);
+    status(s, "ok", `✓ Gespeichert: ${person}, ${deDatum(datum)}, ${beschreibung.replace(/</g, "&lt;")}${links.length ? `<br>📎 ${links.length} Nachweis${links.length > 1 ? "e" : ""} hochgeladen` : "<br>📎 Nachweis fehlt noch (kann man in Obsidian nachreichen)"}<br><a href="${r.commit.html_url}" target="_blank">Commit ansehen</a>`);
+    for (const id of ["geldWas", "geldEinnahme", "geldKosten", "geldNachweis", "aktieName", "aktieBetrag", "aktieStueck", "geldDateien"]) $(id).value = "";
+    auswahl = [];
+    zeigeDateien();
+    zeigeGewinn();
+  } catch (e) {
+    status(s, "err", "Fehler: " + (e.status === 404 ? `${pfad} ist noch nicht auf GitHub. Bitte am PC in Obsidian committen und pushen.` : e.message));
+  } finally {
+    $("speichern").disabled = false;
+  }
+}
+
+// Ausgewählte Nachweise (werden erst beim Speichern hochgeladen; mit ✕ wieder entfernen)
+let auswahl = [];
+function zeigeDateien() {
+  const liste = $("geldDateiListe");
+  liste.innerHTML = "";
+  auswahl.forEach((f, i) => {
+    const d = document.createElement("div");
+    d.className = "datei";
+    const n = document.createElement("span");
+    n.textContent = (f.type === "application/pdf" ? "📄 " : "🖼️ ") + f.name;
+    const x = document.createElement("button");
+    x.className = "icon"; x.textContent = "✕"; x.title = "Nicht hochladen";
+    x.onclick = () => { auswahl.splice(i, 1); zeigeDateien(); };
+    d.append(n, x);
+    liste.appendChild(d);
+  });
+  $("geldDateienInfo").textContent = auswahl.length
+    ? "Wird beim Speichern hochgeladen. Mit ✕ wieder entfernen."
+    : "Wird im Repo unter Geld/Nachweise/ gespeichert und in der Tabelle verlinkt. Bei Verkäufen Kauf und Verkauf auswählen.";
+}
+
 async function verbinden() {
   cfg.repo = $("repo").value.trim();
   cfg.branch = $("branch").value.trim() || "main";
@@ -457,6 +809,12 @@ async function verbinden() {
 }
 
 $("datum").value = heute();
+$("geldArt").onchange = zeigeGewinn;
+$("geldEinnahme").oninput = zeigeGewinn;
+$("geldKosten").oninput = zeigeGewinn;
+$("geldDateien").onchange = () => { auswahl.push(...$("geldDateien").files); $("geldDateien").value = ""; zeigeDateien(); };
+zeichneBereiche();
+zeichneGeldArten();
 $("plusUebung").onclick = neueUebung;
 $("speichern").onclick = speichern;
 $("setupSpeichern").onclick = verbinden;
