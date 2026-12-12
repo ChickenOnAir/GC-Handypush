@@ -253,7 +253,13 @@ function einstellungenAus(text) {
     const [k, n] = zellenAus(zeilen[i]);
     if (k && n && !istTrenner([k, n])) sport.push({ kuerzel: k[0].toUpperCase(), name: n });
   }
-  return { personen: liste("personen"), farben: liste("farben"), sport };
+  const uebungen = [];
+  const tu = findeTabelle(zeilen, h => norm(h) === "übungen");
+  if (tu) for (let i = tu.start + 1; i < tu.ende; i++) {
+    const [n, g] = zellenAus(zeilen[i]);
+    if (n && !istTrenner([n])) uebungen.push({ name: n, gruppe: g || "Sonstige" });
+  }
+  return { personen: liste("personen"), farben: liste("farben"), sport, uebungen };
 }
 // LOGIK-ENDE
 
@@ -340,7 +346,10 @@ function satzFeld(ziel, wert = "") {
 function neueUebung() {
   const k = $("uebungVorlage").content.firstElementChild.cloneNode(true);
   const sel = k.querySelector(".name");
-  sel.innerHTML = daten.uebungen.map(u => `<option>${u.replace(/</g, "&lt;")}</option>`).join("") + `<option value="__neu">+ Neue Übung …</option>`;
+  const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const gruppen = [...new Set(daten.uebungen.map(u => u.gruppe))];
+  sel.innerHTML = gruppen.map(g => `<optgroup label="${esc(g)}">` + daten.uebungen.filter(u => u.gruppe === g).map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join("") + "</optgroup>").join("")
+    + `<option value="__neu">+ Neue Übung …</option>`;
   const neu = k.querySelector(".neu");
   sel.onchange = () => neu.classList.toggle("hidden", sel.value !== "__neu");
   if (!daten.uebungen.length) { sel.value = "__neu"; neu.classList.remove("hidden"); }
@@ -361,16 +370,19 @@ const deDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
 async function laden() {
   const [training, einst] = await Promise.all([
-    ladeDatei("Training/Training.md"),
+    ladeDatei("Training/Gym-Log.md"),
     ladeDatei("Training/Einstellungen.md").catch(() => null),
   ]);
-  daten.uebungen = uebungenAus(training.text);
+  const imLog = uebungenAus(training.text);
+  daten.uebungen = [];
   if (einst) {
     const e = einstellungenAus(einst.text);
     if (e.personen.length) daten.personen = e.personen;
     if (e.farben.length) daten.farben = e.farben;
     daten.sport = e.sport.filter(s => !["G", "J"].includes(s.kuerzel));
+    daten.uebungen = e.uebungen;
   }
+  for (const u of imLog) if (!daten.uebungen.some(x => norm(x.name) === norm(u))) daten.uebungen.push({ name: u, gruppe: "Sonstige" });
   if (!daten.sport.length) daten.sport = [{ kuerzel: "K", name: "Kampfsport" }, { kuerzel: "B", name: "Badminton" }, { kuerzel: "R", name: "Radfahren" }, { kuerzel: "S", name: "Schwimmen" }, { kuerzel: "A", name: "Andere" }];
   $("sport").innerHTML = daten.sport.map(s => `<option value="${s.kuerzel}">${s.name}</option>`).join("");
   if (!daten.personen.includes(person)) person = "";
@@ -386,7 +398,7 @@ async function speichern() {
   if (!person) return status(s, "err", "Bitte zuerst oben auswählen, wer trainiert hat.");
   if (!datum) return status(s, "err", "Bitte ein Datum wählen.");
 
-  let aendern, beschreibung;
+  let aendern, beschreibung, pfad = "Training/Sessions.md";
   if (art === "Gym") {
     const eintraege = [];
     for (const k of document.querySelectorAll(".uebung")) {
@@ -401,6 +413,7 @@ async function speichern() {
     }
     if (!eintraege.length) return status(s, "err", "Bitte mindestens eine Übung ausfüllen.");
     aendern = t => gymEintragen(t, person, datum, eintraege);
+    pfad = "Training/Gym-Log.md";
     beschreibung = `Gym (${eintraege.map(e => `${e.uebung} ${e.wert}`).join(", ")})`;
   } else if (art === "Joggen") {
     const km = $("km").value.trim().replace(".", ",");
@@ -416,7 +429,7 @@ async function speichern() {
   $("speichern").disabled = true;
   status(s, "ok", "Speichere …");
   try {
-    const r = await speichereMitRetry("Training/Training.md", aendern, `Training: ${person} ${deDatum(datum)} ${beschreibung}`);
+    const r = await speichereMitRetry(pfad, aendern, `Training: ${person} ${deDatum(datum)} ${beschreibung}`);
     status(s, "ok", `✓ Gespeichert: ${person}, ${deDatum(datum)}, ${beschreibung.replace(/</g, "&lt;")}<br><a href="${r.commit.html_url}" target="_blank">Commit ansehen</a>`);
     $("km").value = "";
     await laden();
