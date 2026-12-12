@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GC Training">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1e1e1e">
+<title>GC Training</title>
+<style>
+  :root {
+    --bg: #1e1e1e; --card: #2a2a2a; --line: #3a3a3a; --text: #eee; --muted: #9a9a9a;
+    --accent: #3b82f6; --ok: #22c55e; --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 16px; }
+  h1 { font-size: 1.3em; margin: 0; }
+  h2 { font-size: 0.85em; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 20px 0 8px; font-weight: 600; }
+  .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  label { display: block; font-size: 0.85em; color: var(--muted); margin: 10px 0 4px; }
+  input, select {
+    width: 100%; padding: 12px; font-size: 16px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; outline: none; -webkit-appearance: none; appearance: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { flex: 1; padding: 12px 8px; background: var(--card); color: var(--text); border: 2px solid transparent; font-weight: 600; }
+  .chip.on { border-color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 22%, var(--card)); }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row > * { flex: 1; }
+  .sets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sets input { width: 58px; flex: none; text-align: center; padding: 12px 4px; }
+  .ghost { background: transparent; color: var(--accent); padding: 10px 6px; font-weight: 600; }
+  .icon { background: transparent; color: var(--muted); font-size: 1.3em; padding: 4px 8px; }
+  .primary { width: 100%; padding: 16px; background: var(--accent); color: #fff; font-size: 1.05em; font-weight: 700; margin-top: 8px; }
+  .primary:disabled { opacity: .5; }
+  .status { margin-top: 12px; padding: 12px; border-radius: 8px; display: none; }
+  .status.ok { display: block; background: color-mix(in srgb, var(--ok) 20%, var(--card)); }
+  .status.err { display: block; background: color-mix(in srgb, var(--err) 20%, var(--card)); }
+  .status a { color: var(--text); }
+  .hint { font-size: 0.8em; color: var(--muted); margin-top: 6px; }
+  .uebung-kopf { display: flex; justify-content: space-between; align-items: center; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🏆 GC Training 2027</h1>
+    <button class="icon" id="zahnrad" title="Einstellungen">⚙️</button>
+  </header>
+
+  <!-- Einstellungen -->
+  <section id="setup" class="card hidden">
+    <h2 style="margin-top:0">Einrichtung</h2>
+    <label for="repo">Repository (Besitzer/Name)</label>
+    <input id="repo" value="ChickenOnAir/GC-Challenge2027" autocapitalize="off" autocorrect="off">
+    <label for="branch">Branch</label>
+    <input id="branch" value="main" autocapitalize="off" autocorrect="off">
+    <label for="token">GitHub-Token</label>
+    <input id="token" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off">
+    <div class="hint">Wird nur auf diesem Gerät gespeichert. Anleitung: Training-Anleitung in Obsidian.</div>
+    <button class="primary" id="setupSpeichern">Speichern und verbinden</button>
+    <div class="status" id="setupStatus"></div>
+  </section>
+
+  <!-- Eintragen -->
+  <section id="form" class="hidden">
+    <h2>Wer</h2>
+    <div class="chips" id="personen"></div>
+
+    <h2>Wann</h2>
+    <input type="date" id="datum">
+
+    <h2>Was</h2>
+    <div class="chips" id="arten"></div>
+
+    <div id="gymBereich">
+      <div id="uebungen"></div>
+      <button class="ghost" id="plusUebung">+ Übung</button>
+    </div>
+
+    <div id="joggenBereich" class="card hidden">
+      <label for="km" style="margin-top:0">Kilometer (am Stück)</label>
+      <input id="km" inputmode="decimal" placeholder="10,4">
+      <div class="hint">Ab 10 km 1 Punkt, ab 25 km 2, ab 62,5 km 3.</div>
+    </div>
+
+    <div id="andereBereich" class="card hidden">
+      <label for="sport" style="margin-top:0">Sportart</label>
+      <select id="sport"></select>
+      <div class="hint">Nur eintragen, wenn es laut Regeln zählt (z. B. mind. 1,5 h).</div>
+    </div>
+
+    <button class="primary" id="speichern">Speichern</button>
+    <div class="status" id="status"></div>
+  </section>
+</main>
+
+<template id="uebungVorlage">
+  <div class="card uebung">
+    <div class="uebung-kopf">
+      <label style="margin:0">Übung</label>
+      <button class="icon entfernen" title="Entfernen">✕</button>
+    </div>
+    <select class="name" style="margin-top:4px"></select>
+    <input class="neu hidden" placeholder="Name der neuen Übung" style="margin-top:6px">
+    <label>Gewicht (kg)</label>
+    <input class="kg" inputmode="decimal" placeholder="62,5">
+    <label>Wiederholungen pro Satz</label>
+    <div class="sets"></div>
+    <button class="ghost plusSatz">+ Satz</button>
+  </div>
+</template>
+
+<script>
+// LOGIK-START
+// Diese Funktionen ändern den Text von Training/Training.md im gleichen Format,
+// das auch die Charts in Obsidian lesen.
+
+const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const norm = s => String(s ?? "").replace(/\*/g, "").trim().toLowerCase();
+const pad = n => String(n).padStart(2, "0");
+
+function zellenAus(zeile) {
+  return zeile.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(s => s.trim());
+}
+const zeileAus = zellen => "| " + zellen.join(" | ") + " |";
+const istTrenner = zellen => zellen.every(c => /^:?-+:?$/.test(c));
+
+// Sucht die erste Tabelle unter einer Überschrift, die zu test() passt
+function findeTabelle(zeilen, test) {
+  for (let i = 0; i < zeilen.length; i++) {
+    const h = zeilen[i].trim().match(/^#+\s+(.*)$/);
+    if (!h || !test(h[1].trim())) continue;
+    let j = i + 1;
+    while (j < zeilen.length && !zeilen[j].trim().startsWith("|")) {
+      if (/^#+\s/.test(zeilen[j].trim())) return null;
+      j++;
+    }
+    if (j >= zeilen.length) return null;
+    let k = j;
+    while (k < zeilen.length && zeilen[k].trim().startsWith("|")) k++;
+    return { start: j, ende: k }; // ende exklusiv
+  }
+  return null;
+}
+
+// Session-Kürzel in die Monatstabelle schreiben, z. B. "J12" oder "K"
+function sessionEintragen(text, person, datum, kuerzel) {
+  const [jahr, monat, tag] = datum.split("-").map(Number);
+  const nl = text.includes("\r\n") ? "\r\n" : "\n";
+  const zeilen = text.split(/\r?\n/);
+  const titel = `${MONATE[monat - 1]} ${jahr}`;
+  const t = findeTabelle(zeilen, h => norm(h) === norm(titel));
+  if (!t) throw new Error(`Tabelle „${titel}“ nicht gefunden.`);
+
+  const kopf = zellenAus(zeilen[t.start]);
+  const spalte = kopf.findIndex((k, i) => i > 0 && Number((k.match(/(\d{1,2})\s*$/) || [])[1]) === tag);
+  if (spalte < 0) throw new Error(`Tag ${tag} nicht in „${titel}“ gefunden.`);
+
+  let zeile = -1;
+  for (let i = t.start + 1; i < t.ende; i++) {
+    const z = zellenAus(zeilen[i]);
+    if (!istTrenner(z) && norm(z[0]) === norm(person)) { zeile = i; break; }
+  }
+  if (zeile < 0) {
+    const neu = kopf.map((_, i) => (i === 0 ? person : ""));
+    zeilen.splice(t.ende, 0, zeileAus(neu));
+    zeile = t.ende;
+  }
+  const z = zellenAus(zeilen[zeile]);
+  while (z.length < kopf.length) z.push("");
+  z[spalte] = z[spalte] ? `${z[spalte]} ${kuerzel}` : kuerzel;
+  zeilen[zeile] = zeileAus(z);
+  return zeilen.join(nl);
+}
+
+// Gym-Einträge in die Tabelle "Gym <Person>" schreiben
+// eintraege: [{ uebung: "Bankdrücken", wert: "62,5×8/7/6" }]
+function gymEintragen(text, person, datum, eintraege) {
+  const [jahr, monat, tag] = datum.split("-").map(Number);
+  const nl = text.includes("\r\n") ? "\r\n" : "\n";
+  const zeilen = text.split(/\r?\n/);
+  const t = findeTabelle(zeilen, h => { const m = h.match(/^Gym\W+(.+)$/i); return m && norm(m[1]) === norm(person); });
+  if (!t) throw new Error(`Tabelle „Gym ${person}“ nicht gefunden.`);
+
+  const tabelle = zeilen.slice(t.start, t.ende).map(zellenAus);
+  const kopf = tabelle[0];
+  const trennerIndex = tabelle.findIndex(istTrenner);
+
+  // fehlende Übungen als neue Spalte anhängen
+  for (const e of eintraege) {
+    if (kopf.some(k => norm(k) === norm(e.uebung))) continue;
+    kopf.push(e.uebung);
+    tabelle.forEach((z, i) => { if (i > 0) z.push(i === trennerIndex ? "---" : ""); });
+  }
+  tabelle.forEach(z => { while (z.length < kopf.length) z.push(istTrenner(z) ? "---" : ""); });
+
+  const gleichesDatum = c => {
+    const m = String(c).trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4})?)?$/) || String(c).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!m) return false;
+    return m[1].length === 4 ? Number(m[3]) === tag && Number(m[2]) === monat : Number(m[1]) === tag && Number(m[2]) === monat;
+  };
+
+  let zeile = tabelle.findIndex((z, i) => i > 0 && !istTrenner(z) && gleichesDatum(z[0]));
+  if (zeile < 0) zeile = tabelle.findIndex((z, i) => i > 0 && !istTrenner(z) && z.every(c => c === ""));
+  if (zeile < 0) { tabelle.push(kopf.map(() => "")); zeile = tabelle.length - 1; }
+  tabelle[zeile][0] = `${pad(tag)}.${pad(monat)}.`;
+
+  for (const e of eintraege) {
+    const sp = kopf.findIndex(k => norm(k) === norm(e.uebung));
+    const alt = tabelle[zeile][sp];
+    tabelle[zeile][sp] = alt ? `${alt} + ${e.wert}` : e.wert;
+  }
+
+  zeilen.splice(t.start, t.ende - t.start, ...tabelle.map(zeileAus));
+  return zeilen.join(nl);
+}
+
+// Übungen aus allen Gym-Tabellen sammeln
+function uebungenAus(text) {
+  const zeilen = text.split(/\r?\n/);
+  const set = new Set();
+  for (let i = 0; i < zeilen.length; i++) {
+    const h = zeilen[i].trim().match(/^#+\s+Gym\W+.+$/i);
+    if (!h) continue;
+    const t = findeTabelle(zeilen.slice(i), () => true);
+    if (t) zellenAus(zeilen[i + t.start]).slice(1).filter(Boolean).forEach(u => set.add(u.replace(/\*/g, "")));
+  }
+  return [...set];
+}
+
+// Personen, Farben und Sportarten aus Einstellungen.md
+function einstellungenAus(text) {
+  const liste = name => {
+    const m = text.match(new RegExp(`^${name}:\\s*\\n((?:\\s+-.*\\n?)+)`, "m"));
+    return m ? m[1].split("\n").map(z => z.replace(/^\s*-\s*/, "").replace(/^["']|["']$/g, "").trim()).filter(Boolean) : [];
+  };
+  const sport = [];
+  const zeilen = text.split(/\r?\n/);
+  const t = findeTabelle(zeilen, h => norm(h) === "sportarten");
+  if (t) for (let i = t.start + 1; i < t.ende; i++) {
+    const [k, n] = zellenAus(zeilen[i]);
+    if (k && n && !istTrenner([k, n])) sport.push({ kuerzel: k[0].toUpperCase(), name: n });
+  }
+  return { personen: liste("personen"), farben: liste("farben"), sport };
+}
+// LOGIK-ENDE
+
+// ---------- GitHub ----------
+
+const cfg = JSON.parse(localStorage.getItem("gc-eingabe") || "{}");
+const $ = id => document.getElementById(id);
+
+function b64decode(s) {
+  const bin = atob(s.replace(/\n/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function b64encode(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function gh(pfad, opts = {}) {
+  const r = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${encodeURI(pfad)}${opts.method ? "" : "?ref=" + encodeURIComponent(cfg.branch)}`, {
+    ...opts,
+    headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (!r.ok) {
+    const e = new Error(r.status === 401 ? "Token ungültig." : r.status === 404 ? "Repo oder Datei nicht gefunden (Token-Rechte prüfen)." : `GitHub-Fehler ${r.status}`);
+    e.status = r.status;
+    throw e;
+  }
+  return r.json();
+}
+const ladeDatei = async pfad => { const d = await gh(pfad); return { text: b64decode(d.content), sha: d.sha }; };
+
+async function speichereMitRetry(pfad, aendern, nachricht) {
+  for (let versuch = 0; versuch < 3; versuch++) {
+    const { text, sha } = await ladeDatei(pfad);
+    const neu = aendern(text);
+    try {
+      return await gh(pfad, {
+        method: "PUT",
+        body: JSON.stringify({ message: nachricht, content: b64encode(neu), sha, branch: cfg.branch }),
+      });
+    } catch (e) {
+      if (e.status !== 409 && e.status !== 422) throw e; // anderer Commit dazwischen -> neu laden
+    }
+  }
+  throw new Error("Konnte nicht speichern, bitte nochmal versuchen.");
+}
+
+// ---------- Oberfläche ----------
+
+let daten = { personen: ["Alex", "Lukas", "Kevin"], farben: ["#3b82f6", "#ef4444", "#22c55e"], sport: [], uebungen: [] };
+let person = cfg.person || "";
+let art = "Gym";
+
+function chips(ziel, werte, aktiv, beiKlick, farbe) {
+  ziel.innerHTML = "";
+  werte.forEach((w, i) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (w === aktiv ? " on" : "");
+    b.textContent = w;
+    if (farbe) b.style.setProperty("--c", farbe(i));
+    b.onclick = () => beiKlick(w);
+    ziel.appendChild(b);
+  });
+}
+
+function zeichnePersonen() {
+  chips($("personen"), daten.personen, person, p => { person = p; cfg.person = p; merken(); zeichnePersonen(); }, i => daten.farben[i] || "#3b82f6");
+}
+function zeichneArten() {
+  chips($("arten"), ["Gym", "Joggen", "Andere"], art, a => { art = a; zeichneArten(); });
+  $("gymBereich").classList.toggle("hidden", art !== "Gym");
+  $("joggenBereich").classList.toggle("hidden", art !== "Joggen");
+  $("andereBereich").classList.toggle("hidden", art !== "Andere");
+}
+
+function satzFeld(ziel, wert = "") {
+  const i = document.createElement("input");
+  i.inputMode = "numeric"; i.placeholder = "Wdh"; i.value = wert;
+  ziel.appendChild(i);
+}
+
+function neueUebung() {
+  const k = $("uebungVorlage").content.firstElementChild.cloneNode(true);
+  const sel = k.querySelector(".name");
+  sel.innerHTML = daten.uebungen.map(u => `<option>${u.replace(/</g, "&lt;")}</option>`).join("") + `<option value="__neu">+ Neue Übung …</option>`;
+  const neu = k.querySelector(".neu");
+  sel.onchange = () => neu.classList.toggle("hidden", sel.value !== "__neu");
+  if (!daten.uebungen.length) { sel.value = "__neu"; neu.classList.remove("hidden"); }
+  const sets = k.querySelector(".sets");
+  for (let i = 0; i < 3; i++) satzFeld(sets);
+  k.querySelector(".plusSatz").onclick = () => satzFeld(sets);
+  k.querySelector(".entfernen").onclick = () => k.remove();
+  $("uebungen").appendChild(k);
+}
+
+function status(ziel, typ, html) {
+  ziel.className = "status " + typ;
+  ziel.innerHTML = html;
+}
+const merken = () => localStorage.setItem("gc-eingabe", JSON.stringify(cfg));
+const heute = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const deDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+
+async function laden() {
+  const [training, einst] = await Promise.all([
+    ladeDatei("Training/Training.md"),
+    ladeDatei("Training/Einstellungen.md").catch(() => null),
+  ]);
+  daten.uebungen = uebungenAus(training.text);
+  if (einst) {
+    const e = einstellungenAus(einst.text);
+    if (e.personen.length) daten.personen = e.personen;
+    if (e.farben.length) daten.farben = e.farben;
+    daten.sport = e.sport.filter(s => !["G", "J"].includes(s.kuerzel));
+  }
+  if (!daten.sport.length) daten.sport = [{ kuerzel: "K", name: "Kampfsport" }, { kuerzel: "B", name: "Badminton" }, { kuerzel: "R", name: "Radfahren" }, { kuerzel: "S", name: "Schwimmen" }, { kuerzel: "A", name: "Andere" }];
+  $("sport").innerHTML = daten.sport.map(s => `<option value="${s.kuerzel}">${s.name}</option>`).join("");
+  if (!daten.personen.includes(person)) person = "";
+  zeichnePersonen();
+  zeichneArten();
+  $("uebungen").innerHTML = "";
+  neueUebung();
+}
+
+async function speichern() {
+  const s = $("status");
+  const datum = $("datum").value;
+  if (!person) return status(s, "err", "Bitte zuerst oben auswählen, wer trainiert hat.");
+  if (!datum) return status(s, "err", "Bitte ein Datum wählen.");
+
+  let aendern, beschreibung;
+  if (art === "Gym") {
+    const eintraege = [];
+    for (const k of document.querySelectorAll(".uebung")) {
+      const sel = k.querySelector(".name");
+      const uebung = (sel.value === "__neu" ? k.querySelector(".neu").value : sel.value).trim().replace(/\|/g, "");
+      const kg = k.querySelector(".kg").value.trim().replace(".", ",");
+      const wdh = [...k.querySelectorAll(".sets input")].map(i => i.value.trim()).filter(v => /^\d+$/.test(v));
+      if (!uebung && !kg && !wdh.length) continue;
+      if (!uebung) return status(s, "err", "Bei einer Übung fehlt der Name.");
+      if (!/^\d+(,\d+)?$/.test(kg)) return status(s, "err", `Bei ${uebung} fehlt das Gewicht (für Körpergewicht 0 eintragen).`);
+      eintraege.push({ uebung, wert: wdh.length ? `${kg}×${wdh.join("/")}` : kg });
+    }
+    if (!eintraege.length) return status(s, "err", "Bitte mindestens eine Übung ausfüllen.");
+    aendern = t => gymEintragen(t, person, datum, eintraege);
+    beschreibung = `Gym (${eintraege.map(e => `${e.uebung} ${e.wert}`).join(", ")})`;
+  } else if (art === "Joggen") {
+    const km = $("km").value.trim().replace(".", ",");
+    if (!/^\d+(,\d+)?$/.test(km)) return status(s, "err", "Bitte die km als Zahl eintragen, z. B. 10,4.");
+    aendern = t => sessionEintragen(t, person, datum, `J${km}`);
+    beschreibung = `Joggen ${km} km`;
+  } else {
+    const k = $("sport").value;
+    aendern = t => sessionEintragen(t, person, datum, k);
+    beschreibung = daten.sport.find(x => x.kuerzel === k)?.name || k;
+  }
+
+  $("speichern").disabled = true;
+  status(s, "ok", "Speichere …");
+  try {
+    const r = await speichereMitRetry("Training/Training.md", aendern, `Training: ${person} ${deDatum(datum)} ${beschreibung}`);
+    status(s, "ok", `✓ Gespeichert: ${person}, ${deDatum(datum)}, ${beschreibung.replace(/</g, "&lt;")}<br><a href="${r.commit.html_url}" target="_blank">Commit ansehen</a>`);
+    $("km").value = "";
+    await laden();
+  } catch (e) {
+    status(s, "err", "Fehler: " + e.message);
+  } finally {
+    $("speichern").disabled = false;
+  }
+}
+
+async function verbinden() {
+  cfg.repo = $("repo").value.trim();
+  cfg.branch = $("branch").value.trim() || "main";
+  cfg.token = $("token").value.trim();
+  merken();
+  status($("setupStatus"), "ok", "Verbinde …");
+  try {
+    await laden();
+    $("setup").classList.add("hidden");
+    $("form").classList.remove("hidden");
+    $("setupStatus").className = "status";
+  } catch (e) {
+    status($("setupStatus"), "err", "Fehler: " + e.message);
+  }
+}
+
+$("datum").value = heute();
+$("plusUebung").onclick = neueUebung;
+$("speichern").onclick = speichern;
+$("setupSpeichern").onclick = verbinden;
+$("zahnrad").onclick = () => {
+  $("repo").value = cfg.repo || $("repo").value;
+  $("branch").value = cfg.branch || "main";
+  $("token").value = cfg.token || "";
+  $("setup").classList.toggle("hidden");
+};
+
+if (cfg.token && cfg.repo) {
+  $("form").classList.remove("hidden");
+  laden().catch(e => { status($("status"), "err", "Fehler beim Laden: " + e.message); $("setup").classList.remove("hidden"); });
+} else {
+  $("setup").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
