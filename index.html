@@ -315,17 +315,18 @@ function einstellungenAus(text) {
   const sport = [];
   const zeilen = text.split(/\r?\n/);
   const t = findeTabelle(zeilen, h => norm(h) === "sportarten");
-  if (t) {
-    const kopf = zellenAus(zeilen[t.start]).map(norm);
-    const iKm = kopf.findIndex(k => k.includes("km")), iAuf = kopf.findIndex(k => k.includes("aufschlag")), iMax = kopf.findIndex(k => k.includes("max"));
-    const zahl = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isNaN(n) ? null : n; };
-    for (let i = t.start + 1; i < t.ende; i++) {
-      const z = zellenAus(zeilen[i]);
-      const [k, n] = z;
-      if (!k || !n || istTrenner([k, n])) continue;
-      const km = iKm >= 0 ? zahl(z[iKm]) : null;
-      sport.push({ kuerzel: k[0].toUpperCase(), name: n, staffel: km ? { km, aufschlag: (iAuf >= 0 ? zahl(z[iAuf]) : null) ?? 0, max: (iMax >= 0 ? zahl(z[iMax]) : null) || null } : null });
-    }
+  if (t) for (let i = t.start + 1; i < t.ende; i++) {
+    const [k, n] = zellenAus(zeilen[i]);
+    if (k && n && !istTrenner([k, n])) sport.push({ kuerzel: k[0].toUpperCase(), name: n, staffel: null });
+  }
+  // Punkte nach km: | Sport | 1 Punkt | 2 Punkte | 3 Punkte |
+  const tk = findeTabelle(zeilen, h => norm(h) === "punkte nach km");
+  if (tk) for (let i = tk.start + 1; i < tk.ende; i++) {
+    const [n, ...werte] = zellenAus(zeilen[i]);
+    if (!n || istTrenner([n])) continue;
+    const stufen = werte.map(v => parseFloat(String(v).replace(",", "."))).filter(x => !isNaN(x) && x > 0).sort((a, b) => a - b);
+    const sp = sport.find(x => norm(x.name) === norm(n));
+    if (sp && stufen.length) sp.staffel = stufen;
   }
   const uebungen = [];
   const tu = findeTabelle(zeilen, h => norm(h) === "übungen");
@@ -455,13 +456,11 @@ function nachweisEintragen(text, person, datum, sport, links) {
   }
   return zeileEinfuegen(text, titel, ["Datum", "Sport", "Nachweis"], { Datum: datum, Sport: sport, Nachweis: wiki.join(" ") });
 }
-// Text wie „Ab 10 km 1 Punkt, ab 25 km 2, ab 62,5 km 3“ aus der Staffel in den Einstellungen
+// Text wie „Ab 10 km 1 Punkt, ab 25 km 2 Punkte, ab 62,5 km 3 Punkte“ aus der Tabelle „Punkte nach km“
 function stufenText(st) {
   if (!st) return "";
   const f = n => String(Math.round(n * 10) / 10).replace(".", ",");
-  const stufen = [];
-  for (let g = st.km, i = 0; i < Math.min(st.max || 3, 5) && (i === 0 || st.aufschlag > 0); g *= 1 + st.aufschlag / 100, i++) stufen.push(`${i ? "ab" : "Ab"} ${f(g)} km ${i + 1} Punkt${i ? "e" : ""}`);
-  return stufen.join(", ") + (st.max ? `, höchstens ${st.max}.` : " …");
+  return st.map((g, i) => `${i ? "ab" : "Ab"} ${f(g)} km ${i + 1} Punkt${i ? "e" : ""}`).join(", ") + ".";
 }
 // LOGIK-ENDE
 
@@ -612,7 +611,7 @@ const merken = () => localStorage.setItem("gc-eingabe", JSON.stringify(cfg));
 const heute = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const deDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
-const VERSION = "2026-12-12 v11 (Punkte-Stufen einstellbar)";
+const VERSION = "2026-12-12 v12 (Punkte nach km)";
 
 // Lädt Übungen, Personen und Sportarten. Jede Datei einzeln, damit ein Fehler nicht alles leert.
 // Fällt auf die zuletzt erfolgreich geladene Liste zurück und zeigt eine Warnung.
