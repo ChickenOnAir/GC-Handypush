@@ -48,6 +48,7 @@
   .status.err { display: block; background: color-mix(in srgb, var(--err) 20%, var(--card)); }
   .status a { color: var(--text); }
   .hint { font-size: 0.8em; color: var(--muted); margin-top: 6px; }
+  .heute { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: var(--card); }
   .uebung-kopf { display: flex; justify-content: space-between; align-items: center; }
   .hidden { display: none !important; }
   .bereiche { margin-bottom: 4px; }
@@ -58,6 +59,42 @@
   .euro { position: relative; }
   .euro input { padding-right: 34px; }
   .euro::after { content: "€"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .tile { background: var(--bg); color: var(--text); padding: 0; overflow: hidden; display: flex; flex-direction: column; text-align: left; border: 1px solid var(--line); }
+  .tile img, .tile .ohneBild { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #fff; display: block; }
+  .tile .ohneBild { background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 1.6em; color: var(--muted); }
+  .tile span { padding: 6px 8px; font-size: 0.85em; line-height: 1.2; }
+  .ukopf { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+  .uname { flex: 1; font-weight: 700; }
+  .uname .hint { font-weight: 400; margin-top: 2px; }
+  .thumb { width: 52px; height: 40px; object-fit: cover; border-radius: 6px; background: #fff; cursor: zoom-in; }
+  .satz { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+  .satz .nr { width: 22px; height: 22px; border-radius: 50%; background: var(--bg); color: var(--muted); font-size: 0.8em; display: flex; align-items: center; justify-content: center; flex: none; }
+  .satz.fertig .wert { flex: 1; }
+  .satz.fertig .edit { font-size: 1em; opacity: .7; }
+  .satz.eingabe input { padding: 10px 6px; text-align: center; }
+  .satz.eingabe .kg { width: 76px; flex: none; }
+  .satz.eingabe .wdh { width: 64px; flex: none; }
+  .satz .x { color: var(--muted); font-size: 0.85em; }
+  .satz .ok { background: var(--accent); color: #fff; font-weight: 700; padding: 10px 14px; margin-left: auto; }
+  .satzStatus:empty { display: none; }
+  #bildModal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+  #bildModal .modalInhalt { background: var(--card); border-radius: 12px; padding: 14px; max-width: 520px; width: 100%; }
+  #bildModal .bilder { display: flex; gap: 8px; margin: 10px 0 4px; }
+  #bildModal .bilder img { flex: 1; min-width: 0; border-radius: 8px; background: #fff; }
+  .standKopf { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 10px; }
+  .punktKarte { display: flex; gap: 14px; align-items: center; }
+  .punktKarte .punkte { font-size: 2em; font-weight: 800; line-height: 1.1; }
+  .avatar { border-radius: 50%; border: 3px solid; object-fit: cover; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
+  .liste .zeile { display: flex; gap: 6px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 0.92em; }
+  .liste .zeile b { margin-left: auto; color: var(--ok); }
+  .liste .zeile b.null { color: var(--muted); font-weight: 500; }
+  .legende { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; font-size: 0.85em; margin-bottom: 8px; }
+  .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .muskelBox { margin-top: 10px; padding: 10px; background: var(--bg); border-radius: 8px; }
+  .muskelBox .detail { margin-top: 8px; }
+  .muskelBox .detail span { display: inline-block; margin: 4px 6px 0 0; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); font-size: 0.85em; }
+  .muskelBox .detail span.sieg { font-weight: 700; }
 </style>
 </head>
 <body>
@@ -87,19 +124,35 @@
   <section id="form" class="hidden">
     <div class="chips bereiche" id="bereiche"></div>
 
+    <div id="werWann">
     <h2>Wer</h2>
     <div class="chips" id="personen"></div>
 
     <h2>Wann</h2>
-    <input type="date" id="datum">
+    <div class="heute" id="heuteText"></div>
+    <input type="hidden" id="datum">
+    </div>
 
     <div id="trainingBereich">
+    <div class="status err hidden" id="zeitraumWarnung" style="display:block"></div>
     <h2>Was</h2>
     <div class="chips" id="arten"></div>
 
     <div id="gymBereich">
-      <div id="uebungen"></div>
-      <button class="ghost" id="plusUebung">+ Übung</button>
+      <div id="gymOffen">
+        <h2>Heute dran</h2>
+        <div class="chips" id="tagGruppen"></div>
+        <div id="uebungen" style="margin-top:12px"></div>
+        <button class="ghost" id="plusUebung">+ Übung</button>
+        <div id="auswahl" class="card hidden">
+          <div class="tiles" id="tiles"></div>
+          <div class="row"><input id="neueUebungName" placeholder="Andere Übung eintippen"><button class="chip" id="neueUebungOk" style="flex:none;width:auto;padding:12px 16px">＋</button></div>
+        </div>
+      </div>
+      <div id="gymAbgeschlossen" class="card hidden">
+        <div id="gymAbgeschlossenText" style="font-weight:600"></div>
+        <button class="ghost" id="gymBearbeiten">✏️ Bearbeiten</button>
+      </div>
     </div>
 
     <div id="joggenBereich" class="card hidden">
@@ -126,6 +179,8 @@
       <div class="hint" id="trainingDateienInfo"></div>
     </div>
     </div>
+
+    <div id="standBereich" class="hidden"><div id="standInhalt"></div></div>
 
     <div id="geldBereich" class="hidden">
       <h2>Was</h2>
@@ -166,27 +221,14 @@
       </div>
     </div>
 
-    <button class="primary" id="speichern">Speichern</button>
+    <button class="primary" id="speichern">Training abschließen</button>
     <div class="status" id="status"></div>
   </section>
   <div class="hint" id="version" style="text-align:center;margin-top:24px"></div>
 </main>
+<div id="bildModal" class="hidden"></div>
 
-<template id="uebungVorlage">
-  <div class="card uebung">
-    <div class="uebung-kopf">
-      <label style="margin:0">Übung</label>
-      <button class="icon entfernen" title="Entfernen">✕</button>
-    </div>
-    <select class="name" style="margin-top:4px"></select>
-    <input class="neu hidden" placeholder="Name der neuen Übung" style="margin-top:6px">
-    <label>Gewicht (kg)</label>
-    <input class="kg" inputmode="decimal" placeholder="62,5">
-    <label>Wiederholungen pro Satz</label>
-    <div class="sets"></div>
-    <button class="ghost plusSatz">+ Satz</button>
-  </div>
-</template>
+
 
 <script>
 // LOGIK-START
@@ -310,7 +352,7 @@ function uebungenAus(text) {
 function einstellungenAus(text) {
   const liste = name => {
     const m = text.match(new RegExp(`^${name}:\\s*\\n((?:\\s+-.*\\n?)+)`, "m"));
-    return m ? m[1].split("\n").map(z => z.replace(/^\s*-\s*/, "").replace(/^["']|["']$/g, "").trim()).filter(Boolean) : [];
+    return m ? m[1].split("\n").map(z => z.replace(/^\s*-\s*/, "").trim().replace(/^["']|["']$/g, "").trim()).filter(Boolean) : [];
   };
   const sport = [];
   const zeilen = text.split(/\r?\n/);
@@ -331,8 +373,8 @@ function einstellungenAus(text) {
   const uebungen = [];
   const tu = findeTabelle(zeilen, h => norm(h) === "übungen");
   if (tu) for (let i = tu.start + 1; i < tu.ende; i++) {
-    const [n, g] = zellenAus(zeilen[i]);
-    if (n && !istTrenner([n])) uebungen.push({ name: n, gruppe: g || "Sonstige" });
+    const [n, g, mu, b] = zellenAus(zeilen[i]);
+    if (n && !istTrenner([n])) uebungen.push({ name: n, gruppe: g || "Sonstige", muskeln: String(mu || "").split(",").map(x => x.trim()).filter(Boolean), bild: (b || "").trim() });
   }
   const geldArten = [];
   const tg = findeTabelle(zeilen, h => norm(h) === "geld-arten");
@@ -347,7 +389,8 @@ function einstellungenAus(text) {
       geldArten.push({ name: n, hinweis: iH >= 0 ? z[iH] || "" : "", kosten });
     }
   }
-  return { personen: liste("personen"), farben: liste("farben"), sport, uebungen, geldArten };
+  const wert = n => (text.match(new RegExp(`^${n}:\\s*["']?([0-9-]{10})`, "m")) || [])[1];
+  return { personen: liste("personen"), farben: liste("farben"), sport, uebungen, geldArten, start: wert("start"), ende: wert("ende") };
 }
 
 // "450", "12,50", "1.234,5" -> Zahl (oder null)
@@ -462,6 +505,253 @@ function stufenText(st) {
   const f = n => String(Math.round(n * 10) / 10).replace(".", ",");
   return st.map((g, i) => `${i ? "ab" : "Ab"} ${f(g)} km ${i + 1} Punkt${i ? "e" : ""}`).join(", ") + ".";
 }
+
+// ---------- Gym: Sätze lesen und schreiben ----------
+
+// "60×10/8 + 65×6" -> [{kg:60,w:10},{kg:60,w:8},{kg:65,w:6}] (auch altes Format "3×8×60")
+function saetzeAus(zelle) {
+  const z = s => parseFloat(String(s ?? "").replace(",", "."));
+  const saetze = [];
+  for (const gruppe of String(zelle ?? "").split(/[+;]/)) {
+    const teile = gruppe.split(/[×xX*]/);
+    if (teile.length === 3 && !gruppe.includes("/")) {
+      const [s, w, kg] = teile.map(z);
+      if (!isNaN(kg)) for (let i = 0; i < (s || 1); i++) saetze.push({ kg, w: isNaN(w) ? null : w });
+      continue;
+    }
+    const kg = z((teile[0] || "").match(/\d+(?:[.,]\d+)?/)?.[0]);
+    if (isNaN(kg)) continue;
+    const wdh = (teile[1] || "").split(/[\/\s]+/).map(w => parseInt(w)).filter(w => !isNaN(w));
+    if (wdh.length) wdh.forEach(w => saetze.push({ kg, w })); else saetze.push({ kg, w: null });
+  }
+  return saetze;
+}
+const kgText = n => String(Math.round(n * 100) / 100).replace(".", ",");
+// [{kg:60,w:10},{kg:60,w:8},{kg:65,w:6}] -> "60×10/8 + 65×6"
+function saetzeText(saetze) {
+  const g = [];
+  for (const s of saetze) {
+    const l = g[g.length - 1];
+    if (l && l.kg === s.kg && s.w !== null && l.w[0] !== null) l.w.push(s.w); else g.push({ kg: s.kg, w: [s.w] });
+  }
+  return g.map(x => kgText(x.kg) + (x.w[0] !== null ? "×" + x.w.join("/") : "")).join(" + ");
+}
+function datumIso(c, jahr) {
+  c = String(c ?? "").trim();
+  let m = c.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = c.match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4})?)?$/);
+  if (m) return `${m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : jahr}-${pad(m[2])}-${pad(m[1])}`;
+  return null;
+}
+// Alle Einträge aus Gym-Log.md: [{ person, datum, uebung, saetze }]
+function gymLogLesen(text, jahr) {
+  const zeilen = String(text ?? "").split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < zeilen.length; i++) {
+    const h = zeilen[i].trim().match(/^#+\s+Gym\W+(.+)$/i);
+    if (!h) continue;
+    const t = findeTabelle(zeilen.slice(i), () => true);
+    if (!t) continue;
+    const kopf = zellenAus(zeilen[i + t.start]);
+    for (let j = i + t.start + 1; j < i + t.ende; j++) {
+      const z = zellenAus(zeilen[j]);
+      if (istTrenner(z)) continue;
+      const d = datumIso(z[0], jahr);
+      if (!d) continue;
+      z.forEach((c, k) => {
+        if (!k || !c || !kopf[k]) return;
+        const s = saetzeAus(c);
+        if (s.length) out.push({ person: h[1].replace(/\*/g, "").trim(), datum: d, uebung: kopf[k].replace(/\*/g, "").trim(), saetze: s });
+      });
+    }
+  }
+  return out;
+}
+// Setzt die Zelle einer Übung an einem Tag (überschreibt, leerer Wert löscht). Legt Spalte, Zeile und Tabelle bei Bedarf an.
+function gymSetzen(text, person, datum, uebung, wert, jahr = datum.slice(0, 4)) {
+  const [, monat, tag] = datum.split("-").map(Number);
+  const nl = text.includes("\r\n") ? "\r\n" : "\n";
+  const zeilen = text.split(/\r?\n/);
+  let t = findeTabelle(zeilen, h => { const m = h.match(/^Gym\W+(.+)$/i); return m && norm(m[1]) === norm(person); });
+  if (!t) {
+    if (!wert) return text;
+    while (zeilen.length && zeilen[zeilen.length - 1].trim() === "") zeilen.pop();
+    zeilen.push("", `## Gym ${person}`, "", zeileAus(["Datum", uebung]), zeileAus(["------", "---"]));
+    t = { start: zeilen.length - 2, ende: zeilen.length };
+  }
+  const tab = zeilen.slice(t.start, t.ende).map(zellenAus);
+  const kopf = tab[0];
+  const tr = tab.findIndex(istTrenner);
+  let sp = kopf.findIndex((k, i) => i > 0 && norm(k) === norm(uebung));
+  if (sp < 0) {
+    if (!wert) return text;
+    kopf.push(uebung);
+    tab.forEach((z, i) => { if (i > 0) z.push(i === tr ? "---" : ""); });
+    sp = kopf.length - 1;
+  }
+  tab.forEach(z => { while (z.length < kopf.length) z.push(istTrenner(z) ? "---" : ""); });
+  // Zeilen ohne Jahr gehören zum Challenge-Jahr, Zeilen wie 16.12.26 zu ihrem eigenen Jahr
+  const md = c => datumIso(c, jahr);
+  const ziel = datum;
+  let zi = tab.findIndex((z, i) => i > 0 && !istTrenner(z) && md(z[0]) === ziel);
+  if (zi < 0) {
+    if (!wert) return text;
+    const neu = kopf.map((_, i) => (i ? "" : `${pad(tag)}.${pad(monat)}.${datum.slice(0, 4) === String(jahr) ? "" : datum.slice(2, 4)}`));
+    let pos = tab.length;
+    for (let i = 1; i < tab.length; i++) {
+      if (istTrenner(tab[i])) continue;
+      const d = md(tab[i][0]);
+      if (d && d > ziel) { pos = i; break; }
+    }
+    tab.splice(pos, 0, neu);
+    zi = pos;
+  }
+  tab[zi][sp] = String(wert).replace(/\|/g, "").trim();
+  if (tab[zi].slice(1).every(c => !c)) tab.splice(zi, 1);
+  zeilen.splice(t.start, t.ende - t.start, ...tab.map(zeileAus));
+  return zeilen.join(nl);
+}
+
+// ---------- Punkte (gleiche Regeln wie in Obsidian) ----------
+
+// Sessions aus Sessions.md: [{ person, datum, sport, km }]
+function sessionsLesen(text, sportNamen) {
+  const out = [];
+  const zeilen = String(text ?? "").split(/\r?\n/);
+  for (let i = 0; i < zeilen.length; i++) {
+    const h = zeilen[i].trim().match(/^#+\s+([A-Za-zÄÖÜäöü]+)\s+(\d{4})$/);
+    if (!h) continue;
+    const m = MONATE.findIndex(x => norm(x) === norm(h[1]));
+    if (m < 0) continue;
+    const t = findeTabelle(zeilen.slice(i), () => true);
+    if (!t) continue;
+    const kopf = zellenAus(zeilen[i + t.start]);
+    const tage = kopf.map(k => Number((k.match(/(\d{1,2})\s*$/) || [])[1]) || null);
+    for (let j = i + t.start + 1; j < i + t.ende; j++) {
+      const z = zellenAus(zeilen[j]);
+      if (istTrenner(z) || !z[0]) continue;
+      z.forEach((c, k) => {
+        if (!k || !tage[k] || !c) return;
+        const d = `${h[2]}-${pad(m + 1)}-${pad(tage[k])}`;
+        for (const [, code, km] of c.matchAll(/([A-Za-zÄÖÜäöü]+)\s*(\d+(?:[.,]\d+)?)?/g))
+          out.push({ person: z[0].replace(/\*/g, "").trim(), datum: d, sport: sportNamen[code[0].toUpperCase()] ?? "Andere", km: km ? parseFloat(km.replace(",", ".")) : 0 });
+      });
+    }
+  }
+  return out;
+}
+// Pro Person, Tag und Sportart eine Session; bei km-Sportarten zählt der längste Lauf.
+function punkteWerten(sessions, staffel, start, ende) {
+  const map = new Map();
+  for (const s of sessions) {
+    if (s.datum < start || s.datum > ende) continue;
+    const key = `${norm(s.person)}|${s.datum}|${norm(s.sport)}`;
+    if (!map.has(key) || s.km > map.get(key).km) map.set(key, s);
+  }
+  return [...map.values()].map(s => {
+    const st = staffel[norm(s.sport)];
+    return { ...s, punkte: st ? st.filter(g => s.km >= g - 1e-9).length : 1, stufe: st ? st[0] : null };
+  });
+}
+
+// ---------- Körper: wer führt bei welcher Muskelgruppe ----------
+
+// Pro Übung gewinnt das schwerste Gewicht, bei gleichem Gewicht die meisten Wiederholungen.
+// Eine Muskelgruppe bekommt, wer die meisten ihrer Übungen gewinnt; bei Gleichstand entscheidet der beste Satz.
+const besserSatz = (a, b) => !!a && (!b || a.kg > b.kg || (a.kg === b.kg && (a.w ?? 0) > (b.w ?? 0)));
+const gleicherSatz = (a, b) => !!a && !!b && a.kg === b.kg && (a.w ?? 0) === (b.w ?? 0);
+function muskelFuehrung(gym, uebungen, personen, muskeln) {
+  const best = {};
+  for (const g of gym) for (const s of g.saetze) {
+    const k = `${norm(g.uebung)}|${norm(g.person)}`;
+    if (besserSatz(s, best[k])) best[k] = { ...s, datum: g.datum };
+  }
+  const erg = {};
+  for (const m of muskeln) {
+    const ueb = uebungen.filter(u => (u.muskeln || []).some(x => norm(x) === norm(m)));
+    const siege = {}, bestGes = {}, details = [];
+    for (const u of ueb) {
+      const werte = personen.map(p => ({ p, s: best[`${norm(u.name)}|${norm(p)}`] }));
+      const top = werte.filter(x => x.s).reduce((a, b) => (besserSatz(b.s, a?.s) ? b : a), null);
+      if (!top) { details.push({ uebung: u.name, werte, sieger: [] }); continue; }
+      const sieger = werte.filter(x => gleicherSatz(x.s, top.s)).map(x => x.p);
+      if (sieger.length === 1) siege[sieger[0]] = (siege[sieger[0]] || 0) + 1;
+      details.push({ uebung: u.name, werte, sieger });
+      for (const x of werte) if (besserSatz(x.s, bestGes[x.p])) bestGes[x.p] = x.s;
+    }
+    let fuehrend = null;
+    const kand = personen.filter(p => siege[p]);
+    if (kand.length) {
+      const max = Math.max(...kand.map(p => siege[p]));
+      let gleich = kand.filter(p => siege[p] === max);
+      if (gleich.length > 1) {
+        const top = gleich.reduce((a, b) => (besserSatz(bestGes[b], bestGes[a]) ? b : a));
+        gleich = gleich.filter(p => gleicherSatz(bestGes[p], bestGes[top]));
+      }
+      if (gleich.length === 1) fuehrend = gleich[0];
+    }
+    erg[m] = { fuehrend, siege, details, gleichstand: !fuehrend && details.some(d => d.sieger.length) };
+  }
+  return erg;
+}
+// KOERPER-START
+// Körper-Karte: Vorder- und Rückansicht, jede Muskelgruppe eine Fläche.
+// m = Muskelgruppe (Name wie in Einstellungen.md, Spalte „Muskeln“), null = keine Muskelgruppe
+const KOERPER = (() => {
+  const L = [], spiegel = (d, cx) => d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, x, y) => `${(2 * cx - x).toFixed(1).replace(/\.0$/, "")},${y}`);
+  const beide = (m, d, cx) => { L.push({ m, d }); L.push({ m, d: spiegel(d, cx) }); };
+  const eins = (m, d) => L.push({ m, d });
+  for (const [cx, hinten] of [[100, false], [300, true]]) {
+    const x = n => cx - 100 + n; // Koordinaten relativ zur Vorderansicht
+    const P = s => s.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => `${x(+a)},${b}`);
+    // Grundfläche (Rumpf, Arme, Beine) und Kopf, Hände, Füße, Knie: keine Muskelgruppe
+    eins(null, P(`M70,72 C78,68 92,64 100,64 C108,64 122,68 130,72 C126,96 124,128 118,160 C120,170 122,178 120,186 L80,186 C78,178 80,170 82,160 C76,128 74,96 70,72 Z`));
+    beide(null, P(`M80,186 C72,230 76,262 82,272 C80,300 80,340 86,382 L96,382 C100,340 100,300 98,272 C100,250 100,214 99,190 Z`), cx);
+    eins(null, P(`M100,8 C113,8 119,18 119,31 C119,45 110,54 100,54 C90,54 81,45 81,31 C81,18 87,8 100,8 Z`));
+    beide(null, P(`M47,186 C43,192 44,203 50,205 C56,205 58,196 57,188 Z`), cx);
+    beide(null, P(`M82,382 C80,392 84,398 94,398 C100,398 100,390 96,382 Z`), cx);
+    beide(null, P(`M82,272 C84,265 96,265 98,272 C98,280 84,282 82,272 Z`), cx);
+    if (!hinten) {
+      eins(null, P(`M86,166 C92,178 108,178 114,166 L118,184 C108,196 92,196 82,184 Z`)); // Becken
+      eins(null, P(`M93,52 L107,52 L108,64 L92,64 Z`)); // Hals
+      beide("Nacken", P(`M92,58 C86,64 78,68 70,72 C80,72 88,70 95,66 Z`), cx);
+      beide("Schultern", P(`M70,73 C58,74 52,86 53,100 C58,96 64,92 70,90 C74,84 76,78 77,74 Z`), cx);
+      beide("Brust", P(`M98,72 C90,72 80,74 77,77 C73,86 72,98 77,106 C84,112 93,112 98,107 Z`), cx);
+      beide("Bizeps", P(`M54,103 C50,112 50,128 54,140 C60,140 64,132 66,122 C67,112 67,100 66,94 C60,95 56,98 54,103 Z`), cx);
+      beide("Unterarme", P(`M53,144 C49,156 46,170 47,183 C51,185 55,185 58,183 C62,170 64,156 64,143 C60,141 56,141 53,144 Z`), cx);
+      eins("Bauch", P(`M89,112 C95,110 105,110 111,112 L112,160 C106,168 94,168 88,160 Z`));
+      beide("Seitlicher Bauch", P(`M86,112 C80,114 77,118 76,124 C77,140 80,154 85,164 L86,160 Z`), cx);
+      beide("Beine vorn", P(`M80,186 C74,200 72,226 76,248 C79,260 86,266 92,264 C97,252 99,226 99,198 C96,193 88,190 80,186 Z`), cx);
+      beide("Waden", P(`M82,286 C78,300 79,330 84,356 C87,370 90,378 93,378 C96,360 98,330 96,302 C94,292 90,286 82,286 Z`), cx);
+    } else {
+      eins(null, P(`M93,52 L107,52 L107,60 L93,60 Z`));
+      eins("Nacken", P(`M100,56 C94,60 84,66 72,72 C82,76 92,84 100,98 C108,84 118,76 128,72 C116,66 106,60 100,56 Z`));
+      beide("Hintere Schulter", P(`M70,74 C58,75 52,86 53,100 C60,96 66,92 72,88 C74,82 74,78 72,74 Z`), cx);
+      beide("Oberer Rücken", P(`M76,80 C84,84 92,92 98,102 L98,122 C90,118 82,110 77,100 C75,94 75,86 76,80 Z`), cx);
+      beide("Latissimus", P(`M75,104 C80,114 86,122 92,126 C91,136 89,146 86,156 C80,142 75,126 74,110 Z`), cx);
+      beide("Trizeps", P(`M54,103 C50,112 50,128 54,140 C60,140 64,132 66,122 C67,112 67,100 66,94 C60,95 56,98 54,103 Z`), cx);
+      beide("Unterarme", P(`M53,144 C49,156 46,170 47,183 C51,185 55,185 58,183 C62,170 64,156 64,143 C60,141 56,141 53,144 Z`), cx);
+      eins("Unterer Rücken", P(`M93,128 C97,125 103,125 107,128 L109,162 C105,167 95,167 91,162 Z`));
+      beide("Gesäß", P(`M99,168 C90,164 80,168 78,180 C77,192 84,200 94,200 C98,198 100,194 100,188 Z`), cx);
+      beide("Beinbeuger", P(`M79,204 C75,220 75,244 79,262 C84,268 92,268 96,262 C99,244 99,222 97,206 C92,203 85,203 79,204 Z`), cx);
+      beide("Waden", P(`M82,282 C76,294 76,316 81,334 C84,346 88,354 92,354 C98,338 99,312 96,292 C94,284 88,280 82,282 Z`), cx);
+    }
+  }
+  return L;
+})();
+const MUSKELN = [...new Set(KOERPER.map(t => t.m).filter(Boolean))];
+
+// farbe(m) -> Füllfarbe; titel(m) -> Tooltip
+function koerperSvg(farbe) {
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return `<svg viewBox="30 0 340 405" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:460px;display:block;margin:0 auto">`
+    + `<text x="100" y="404" text-anchor="middle" fill="#888" font-size="11">vorne</text><text x="300" y="404" text-anchor="middle" fill="#888" font-size="11">hinten</text>`
+    + KOERPER.map(t => `<path d="${t.d}" fill="${t.m ? farbe(t.m) : "#3a3a3a"}" stroke="#1e1e1e" stroke-width="1.2"${t.m ? ` data-muskel="${esc(t.m)}" style="cursor:pointer"` : ""}/>`).join("")
+    + `</svg>`;
+}
+// KOERPER-ENDE
+
 // LOGIK-ENDE
 
 // ---------- GitHub ----------
@@ -516,7 +806,7 @@ async function speichereMitRetry(pfad, aendern, nachricht) {
 let daten = { personen: ["Alex", "Lukas", "Kevin"], farben: ["#3b82f6", "#ef4444", "#22c55e"], sport: [], uebungen: [], geldArten: [] };
 let person = cfg.person || "";
 let art = "Gym";
-let bereich = cfg.bereich === "Geld" ? "Geld" : "Training";
+let bereich = ["Geld", "Stand"].includes(cfg.bereich) ? cfg.bereich : "Training";
 let geldArt = "Einnahme";
 const STANDARD_GELD_ARTEN = [
   { name: "Nebenjob", hinweis: "Nettolohn laut Lohnabrechnung", kosten: false },
@@ -538,7 +828,7 @@ function chips(ziel, werte, aktiv, beiKlick, farbe) {
 }
 
 function zeichnePersonen() {
-  chips($("personen"), daten.personen, person, p => { person = p; cfg.person = p; merken(); zeichnePersonen(); }, i => daten.farben[i] || "#3b82f6");
+  chips($("personen"), daten.personen, person, p => { person = p; cfg.person = p; merken(); zeichnePersonen(); einheitLaden(); }, i => daten.farben[i] || "#3b82f6");
 }
 function zeichneArten() {
   chips($("arten"), ["Gym", "Joggen", "Andere"], art, a => { art = a; zeichneArten(); });
@@ -548,9 +838,13 @@ function zeichneArten() {
 }
 
 function zeichneBereiche() {
-  chips($("bereiche"), ["Training", "Geld"], bereich, b => { bereich = b; cfg.bereich = b; merken(); zeichneBereiche(); });
+  chips($("bereiche"), ["Training", "Stand", "Geld"], bereich, b => { bereich = b; cfg.bereich = b; merken(); zeichneBereiche(); if (b === "Stand") zeichneStand(); });
   $("trainingBereich").classList.toggle("hidden", bereich !== "Training");
   $("geldBereich").classList.toggle("hidden", bereich !== "Geld");
+  $("standBereich").classList.toggle("hidden", bereich !== "Stand");
+  $("werWann").classList.toggle("hidden", bereich === "Stand");
+  $("speichern").classList.toggle("hidden", bereich === "Stand");
+  $("speichern").textContent = bereich === "Geld" ? "Speichern" : "Training abschließen";
   $("version").dataset.bereich = bereich;
 }
 function zeichneGeldArten() {
@@ -580,29 +874,6 @@ function zeigeSportKm() {
   $("sportKmHinweis").textContent = sp?.staffel ? stufenText(sp.staffel) : "";
 }
 
-function satzFeld(ziel, wert = "") {
-  const i = document.createElement("input");
-  i.inputMode = "numeric"; i.placeholder = "Wdh"; i.value = wert;
-  ziel.appendChild(i);
-}
-
-function neueUebung() {
-  const k = $("uebungVorlage").content.firstElementChild.cloneNode(true);
-  const sel = k.querySelector(".name");
-  const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  const gruppen = [...new Set(daten.uebungen.map(u => u.gruppe))];
-  sel.innerHTML = gruppen.map(g => `<optgroup label="${esc(g)}">` + daten.uebungen.filter(u => u.gruppe === g).map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join("") + "</optgroup>").join("")
-    + `<option value="__neu">+ Neue Übung …</option>`;
-  const neu = k.querySelector(".neu");
-  sel.onchange = () => neu.classList.toggle("hidden", sel.value !== "__neu");
-  if (!daten.uebungen.length) { sel.value = "__neu"; neu.classList.remove("hidden"); }
-  const sets = k.querySelector(".sets");
-  for (let i = 0; i < 3; i++) satzFeld(sets);
-  k.querySelector(".plusSatz").onclick = () => satzFeld(sets);
-  k.querySelector(".entfernen").onclick = () => k.remove();
-  $("uebungen").appendChild(k);
-}
-
 function status(ziel, typ, html) {
   ziel.className = "status " + typ;
   ziel.innerHTML = html;
@@ -610,16 +881,353 @@ function status(ziel, typ, html) {
 const merken = () => localStorage.setItem("gc-eingabe", JSON.stringify(cfg));
 const heute = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const deDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+const deDatumJahr = d => `${deDatum(d)}${d.slice(0, 4)}`;
+// Eingetragen wird immer nur für heute, und nur innerhalb der Challenge (start bis ende aus Einstellungen.md)
+const imZeitraum = d => d >= (daten.start || "2027-01-01") && d <= (daten.ende || "2027-12-31");
+const zeitraumFehler = () => `Die Challenge läuft vom ${deDatumJahr(daten.start || "2027-01-01")} bis ${deDatumJahr(daten.ende || "2027-12-31")}. Heute (${deDatumJahr(heute())}) kann kein Training eingetragen werden, es würde nicht zählen.`;
+function datumAktualisieren() {
+  const alt = $("datum").value, neu = heute();
+  $("datum").value = neu;
+  const wt = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][new Date(neu + "T12:00").getDay()];
+  $("heuteText").textContent = `Heute, ${wt} ${deDatumJahr(neu)}`;
+  const w = $("zeitraumWarnung");
+  w.textContent = imZeitraum(neu) ? "" : "⚠️ " + zeitraumFehler();
+  w.classList.toggle("hidden", imZeitraum(neu));
+  if (alt && alt !== neu) einheitLaden();
+}
 
-const VERSION = "2026-12-12 v12 (Punkte nach km)";
+
+// ---------- Gym: Übungen auswählen, Sätze einzeln speichern ----------
+
+const GYMLOG = "Training/Rohdaten/Gym-Log.md";
+const BILD_BASIS = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
+const esc = t => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const bildUrl = (u, n = 0) => !u?.bild ? null : /^https?:/i.test(u.bild) ? (n ? null : u.bild) : `${BILD_BASIS}${encodeURIComponent(u.bild)}/${n}.jpg`;
+const uebungInfo = name => daten.uebungen.find(u => norm(u.name) === norm(name)) || { name, gruppe: "Sonstige" };
+
+let einheit = [];     // [{ name, saetze: [{kg, w}], edit: -1, info: "" }]
+let warteschlange = Promise.resolve();
+const einheitKey = () => `${person}|${$("datum").value}`;
+const abgeschlossen = () => (JSON.parse(localStorage.getItem("gc-abgeschlossen") || "{}"))[einheitKey()];
+function setzeAbgeschlossen(wert) {
+  const a = JSON.parse(localStorage.getItem("gc-abgeschlossen") || "{}");
+  if (wert) a[einheitKey()] = wert; else delete a[einheitKey()];
+  localStorage.setItem("gc-abgeschlossen", JSON.stringify(a));
+}
+const offeneListe = () => JSON.parse(localStorage.getItem("gc-einheit") || "{}");
+function merkeOffene() {
+  const o = offeneListe();
+  o[einheitKey()] = einheit.map(u => u.name);
+  localStorage.setItem("gc-einheit", JSON.stringify(o));
+}
+
+// Baut die heutige Einheit aus dem Gym-Log (bereits gespeicherte Sätze) und den zuletzt geöffneten Übungen
+function einheitLaden() {
+  einheit = [];
+  if (!person) return zeichneEinheit();
+  const d = $("datum").value;
+  const vorhanden = (daten.gym || []).filter(g => norm(g.person) === norm(person) && g.datum === d);
+  const namen = [...(offeneListe()[einheitKey()] || []), ...vorhanden.map(g => g.uebung)];
+  for (const n of namen) {
+    if (einheit.some(u => norm(u.name) === norm(n))) continue;
+    const g = vorhanden.find(x => norm(x.uebung) === norm(n));
+    einheit.push({ name: n, saetze: g ? g.saetze.map(s => ({ ...s })) : [], edit: -1, info: "" });
+  }
+  zeichneEinheit();
+}
+
+function letztesMal(name) {
+  const d = $("datum").value;
+  const alt = (daten.gym || []).filter(g => norm(g.person) === norm(person) && norm(g.uebung) === norm(name) && g.datum < d)
+    .sort((a, b) => b.datum.localeCompare(a.datum))[0];
+  return alt ? { datum: alt.datum, saetze: alt.saetze } : null;
+}
+
+function zeichneTagGruppen() {
+  const gruppen = [...new Set(daten.uebungen.map(u => u.gruppe))];
+  const t = JSON.parse(localStorage.getItem("gc-tag") || "{}");
+  const aktiv = t.datum === $("datum").value && (gruppen.includes(t.gruppe) || t.gruppe === "Alle") ? t.gruppe : null;
+  chips($("tagGruppen"), [...gruppen, "Alle"], aktiv, g => {
+    localStorage.setItem("gc-tag", JSON.stringify({ datum: $("datum").value, gruppe: g }));
+    zeichneTagGruppen();
+    zeichneAuswahl();
+    if (!einheit.length) $("auswahl").classList.remove("hidden");
+  });
+  return aktiv;
+}
+
+function zeichneAuswahl() {
+  const gruppe = zeichneTagGruppenAktiv();
+  const liste = daten.uebungen.filter(u => (!gruppe || gruppe === "Alle" || u.gruppe === gruppe) && !einheit.some(e => norm(e.name) === norm(u.name)));
+  $("tiles").innerHTML = liste.map(u => {
+    const b = bildUrl(u);
+    return `<button class="tile" data-name="${esc(u.name)}">${b ? `<img loading="lazy" src="${esc(b)}" alt="">` : `<div class="ohneBild">${esc(u.name.slice(0, 2))}</div>`}<span>${esc(u.name)}</span></button>`;
+  }).join("") || `<div class="hint">Alle Übungen dieser Gruppe sind schon drin.</div>`;
+  for (const b of $("tiles").querySelectorAll(".tile")) b.onclick = () => uebungHinzufuegen(b.dataset.name);
+}
+function zeichneTagGruppenAktiv() {
+  const t = JSON.parse(localStorage.getItem("gc-tag") || "{}");
+  return t.datum === $("datum").value ? t.gruppe : null;
+}
+
+function uebungHinzufuegen(name) {
+  name = String(name || "").trim().replace(/\|/g, "");
+  if (!name) return;
+  if (!einheit.some(u => norm(u.name) === norm(name))) einheit.push({ name, saetze: [], edit: -1, info: "" });
+  merkeOffene();
+  $("auswahl").classList.add("hidden");
+  $("neueUebungName").value = "";
+  zeichneEinheit();
+  setTimeout(() => document.querySelector(`.uebung[data-name="${CSS.escape(name)}"] input.kg`)?.focus(), 50);
+}
+
+function bildZeigen(u) {
+  const b0 = bildUrl(u, 0), b1 = bildUrl(u, 1);
+  if (!b0) return;
+  $("bildModal").innerHTML = `<div class="modalInhalt"><b>${esc(u.name)}</b><div class="bilder"><img src="${esc(b0)}">${b1 ? `<img src="${esc(b1)}">` : ""}</div><div class="hint">Start und Ende der Bewegung. Tippen zum Schließen.</div></div>`;
+  $("bildModal").classList.remove("hidden");
+}
+
+function zeichneEinheit() {
+  const fertig = abgeschlossen();
+  $("gymAbgeschlossen").classList.toggle("hidden", !fertig);
+  $("gymOffen").classList.toggle("hidden", !!fertig);
+  if (fertig) {
+    $("gymAbgeschlossenText").textContent = `✓ Training vom ${deDatum($("datum").value)} abgeschlossen: ${fertig}`;
+    return;
+  }
+  zeichneTagGruppen();
+  zeichneAuswahl();
+  const box = $("uebungen");
+  box.innerHTML = "";
+  einheit.forEach((u, ui) => {
+    const info = uebungInfo(u.name);
+    const k = document.createElement("div");
+    k.className = "card uebung";
+    k.dataset.name = u.name;
+    const bild = bildUrl(info);
+    const lm = letztesMal(u.name);
+    k.innerHTML = `<div class="ukopf">${bild ? `<img class="thumb" src="${esc(bild)}" alt="">` : ""}<div class="uname">${esc(u.name)}${lm ? `<div class="hint">Letztes Mal ${deDatum(lm.datum)}: ${esc(saetzeText(lm.saetze).replace(/×/g, " × "))}</div>` : ""}</div><button class="icon entfernen" title="Übung entfernen">✕</button></div>`;
+    if (bild) k.querySelector(".thumb").onclick = () => bildZeigen(info);
+    k.querySelector(".entfernen").onclick = () => {
+      if (u.saetze.length && !confirm(`${u.name} mit ${u.saetze.length} gespeicherten Sätzen löschen?`)) return;
+      const hatte = u.saetze.length;
+      einheit.splice(ui, 1);
+      merkeOffene();
+      zeichneEinheit();
+      if (hatte) speichereUebung({ ...u, saetze: [] });
+    };
+    u.saetze.forEach((s, si) => {
+      if (u.edit === si) return k.appendChild(eingabeZeile(u, si));
+      const r = document.createElement("div");
+      r.className = "satz fertig";
+      r.innerHTML = `<span class="nr">${si + 1}</span><span class="wert">${kgText(s.kg)} kg${s.w !== null ? ` × ${s.w}` : ""}</span><button class="icon edit" title="Bearbeiten">✏️</button>`;
+      r.querySelector(".edit").onclick = () => { u.edit = si; zeichneEinheit(); };
+      k.appendChild(r);
+    });
+    if (u.edit < 0) k.appendChild(eingabeZeile(u, -1, lm));
+    const st = document.createElement("div");
+    st.className = "hint satzStatus";
+    st.textContent = u.info;
+    k.appendChild(st);
+    box.appendChild(k);
+  });
+  $("plusUebung").textContent = einheit.length ? "+ Übung" : "+ Übung auswählen";
+}
+
+// Eingabezeile für einen neuen Satz (si = -1) oder zum Bearbeiten eines gespeicherten Satzes
+function eingabeZeile(u, si, lm) {
+  const r = document.createElement("div");
+  r.className = "satz eingabe";
+  const alt = si >= 0 ? u.saetze[si] : null;
+  const ent = si < 0 ? u.entwurf : null; // schon getippt, aber noch nicht gespeichert
+  const vorKg = alt ? alt.kg : u.saetze.length ? u.saetze[u.saetze.length - 1].kg : lm?.saetze?.[u.saetze.length]?.kg ?? lm?.saetze?.[0]?.kg;
+  r.innerHTML = `<span class="nr">${si >= 0 ? si + 1 : u.saetze.length + 1}</span>`
+    + `<input class="kg" inputmode="decimal" placeholder="kg" value="${esc(ent?.kg ?? (vorKg !== undefined && vorKg !== null ? kgText(vorKg) : ""))}"><span class="x">kg ×</span>`
+    + `<input class="wdh" inputmode="numeric" placeholder="Wdh" value="${esc(ent?.w ?? alt?.w ?? "")}">`
+    + `<button class="ok" title="Satz speichern">✓</button>`
+    + (si >= 0 ? `<button class="icon loeschen" title="Satz löschen">🗑</button>` : "");
+  const kg = r.querySelector(".kg"), wdh = r.querySelector(".wdh");
+  if (si < 0) kg.oninput = wdh.oninput = () => { u.entwurf = { kg: kg.value, w: wdh.value }; };
+  const ok = () => {
+    const k = betragAus(kg.value), w = parseInt(wdh.value);
+    if (k === null) { kg.focus(); u.info = "Bitte das Gewicht eintragen (ohne Zusatzgewicht 0)."; return zeichneStatus(u); }
+    if (isNaN(w) || w <= 0) { wdh.focus(); u.info = "Bitte die Wiederholungen eintragen."; return zeichneStatus(u); }
+    if (si >= 0) u.saetze[si] = { kg: k, w }; else { u.saetze.push({ kg: k, w }); u.entwurf = { kg: kg.value, w: "" }; }
+    u.edit = -1;
+    speichereUebung(u);
+    zeichneEinheit();
+    if (si < 0) setTimeout(() => document.querySelector(`.uebung[data-name="${CSS.escape(u.name)}"] input.wdh`)?.focus(), 30);
+  };
+  r.querySelector(".ok").onclick = ok;
+  wdh.onkeydown = e => { if (e.key === "Enter") ok(); };
+  kg.onkeydown = e => { if (e.key === "Enter") wdh.focus(); };
+  if (si >= 0) r.querySelector(".loeschen").onclick = () => { u.saetze.splice(si, 1); u.edit = -1; speichereUebung(u); zeichneEinheit(); };
+  return r;
+}
+function zeichneStatus(u) {
+  const k = document.querySelector(`.uebung[data-name="${CSS.escape(u.name)}"] .satzStatus`);
+  if (k) k.textContent = u.info;
+}
+
+// Speichert alle Sätze einer Übung als eine Zelle im Gym-Log (nacheinander, damit sich nichts überholt)
+function speichereUebung(u) {
+  const p = person, d = $("datum").value, name = u.name, wert = saetzeText(u.saetze);
+  if (!imZeitraum(d)) {
+    u.info = "⚠️ Nicht gespeichert: " + zeitraumFehler();
+    u.fehler = true;
+    zeichneStatus(u);
+    return warteschlange;
+  }
+  u.info = "⏳ speichert …";
+  zeichneStatus(u);
+  warteschlange = warteschlange.then(async () => {
+    let neuText = null;
+    try {
+      await speichereMitRetry(GYMLOG, t => (neuText = gymSetzen(t, p, d, name, wert, daten.jahr)), `Gym: ${p} ${deDatum(d)} ${name} ${wert || "gelöscht"}`);
+      if (neuText !== null) daten.gym = gymLogLesen(neuText, daten.jahr);
+      u.info = u.saetze.length ? `✓ ${u.saetze.length} ${u.saetze.length > 1 ? "Sätze" : "Satz"} gespeichert` : "";
+      u.fehler = false;
+    } catch (e) {
+      u.info = "⚠️ Nicht gespeichert: " + (e.status === 404 ? "Gym-Log.md fehlt auf GitHub" : e.message) + ". Tippe nochmal ✓ oder „Training abschließen“.";
+      u.fehler = true;
+    }
+    zeichneStatus(u);
+  });
+  return warteschlange;
+}
+
+async function gymAbschliessen(s, datum) {
+  // Ausgefüllte, aber nicht mit ✓ gespeicherte Sätze mitnehmen
+  for (const k of document.querySelectorAll(".uebung")) {
+    const u = einheit.find(x => x.name === k.dataset.name);
+    const r = k.querySelector(".satz.eingabe");
+    if (!u || !r) continue;
+    const kg = betragAus(r.querySelector(".kg").value), w = parseInt(r.querySelector(".wdh").value);
+    if (kg !== null && w > 0) {
+      if (u.edit >= 0) u.saetze[u.edit] = { kg, w }; else u.saetze.push({ kg, w });
+      u.edit = -1;
+      u.entwurf = null;
+      speichereUebung(u);
+    }
+  }
+  for (const u of einheit) if (u.fehler) speichereUebung(u);
+  const anzahl = einheit.reduce((a, u) => a + u.saetze.length, 0);
+  if (!anzahl) return status(s, "err", "Noch kein Satz eingetragen. Übung auswählen, Gewicht und Wdh eintragen und mit ✓ speichern.");
+  $("speichern").disabled = true;
+  status(s, "ok", "Speichere die letzten Sätze …");
+  try {
+    await warteschlange;
+    if (einheit.some(u => u.fehler)) throw new Error("Nicht alle Sätze konnten gespeichert werden, siehe ⚠️ bei der Übung.");
+    let extra = "";
+    if (auswahl.training.length) {
+      const sportName = daten.sportAlle?.find(x => x.kuerzel === "G")?.name || "Gym";
+      const links = await nachweiseHochladen(datum, sportName, "training", "Training/Nachweise");
+      status(s, "ok", "Speichere Nachweis …");
+      await speichereMitRetry("Training/Rohdaten/Nachweise.md", t => nachweisEintragen(t, person, datum, sportName, links), `Nachweis: ${person} ${deDatum(datum)} ${sportName}`);
+      extra = ` · 📎 ${links.length} Nachweis${links.length > 1 ? "e" : ""}`;
+      auswahl.training = [];
+      zeigeDateien("training");
+    }
+    const ueb = einheit.filter(u => u.saetze.length);
+    const text = `${ueb.length} Übung${ueb.length > 1 ? "en" : ""}, ${anzahl} ${anzahl > 1 ? "Sätze" : "Satz"}${extra}`;
+    setzeAbgeschlossen(text);
+    status(s, "ok", `💪 Training abgeschlossen: ${esc(text)}. Zählt als Gym-Session.`);
+    zeichneEinheit();
+  } catch (e) {
+    status(s, "err", "Fehler: " + esc(e.message));
+  } finally {
+    $("speichern").disabled = false;
+  }
+}
+
+// ---------- Stand: Punkte und Körper ----------
+
+const profilBilder = {};
+async function ladeProfilbilder() {
+  try {
+    const liste = await gh("Training/Profilbilder");
+    for (const f of Array.isArray(liste) ? liste : []) {
+      const m = f.name.match(/^(.+)\.(jpe?g|png|webp|gif)$/i);
+      if (!m || profilBilder[norm(m[1])]) continue;
+      const r = await fetch(f.url, { headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github.raw" } });
+      if (r.ok) profilBilder[norm(m[1])] = URL.createObjectURL(await r.blob());
+    }
+  } catch (e) { /* ohne Bilder */ }
+}
+const farbeVon = p => daten.farben[daten.personen.findIndex(x => norm(x) === norm(p))] || "#888";
+const avatarHtml = (p, g = 44) => profilBilder[norm(p)]
+  ? `<img class="avatar" style="width:${g}px;height:${g}px;border-color:${farbeVon(p)}" src="${profilBilder[norm(p)]}" alt="">`
+  : `<div class="avatar" style="width:${g}px;height:${g}px;border-color:${farbeVon(p)};background:${farbeVon(p)};font-size:${g * 0.42}px">${esc(p.slice(0, 1).toUpperCase())}</div>`;
+
+let gewaehlterMuskel = null;
+function zeichneStand() {
+  const s = daten.stand;
+  if (!s) { $("standInhalt").innerHTML = `<div class="hint">Lade …</div>`; return; }
+  const personName = p => daten.personen.find(x => norm(x) === norm(p)) || p;
+  const gewertet = s.gewertet.map(x => ({ ...x, person: personName(x.person) }));
+  const monat = heute().slice(0, 7);
+  const stand = daten.personen.map(p => {
+    const eig = gewertet.filter(x => x.person === p);
+    const proSport = {};
+    for (const x of eig) if (x.punkte) proSport[x.sport] = (proSport[x.sport] || 0) + x.punkte;
+    return { p, punkte: eig.reduce((a, x) => a + x.punkte, 0), sessions: eig.filter(x => x.punkte).length, monat: eig.filter(x => x.datum.startsWith(monat)).reduce((a, x) => a + x.punkte, 0), proSport };
+  }).sort((a, b) => b.punkte - a.punkte);
+  const MED = ["🥇", "🥈", "🥉"];
+  let html = `<div class="standKopf"><h2 style="margin:0">Punktestand</h2><button class="ghost" id="standNeu">↻ Aktualisieren</button></div>`;
+  html += stand.map(x => {
+    const platz = stand.findIndex(y => y.punkte === x.punkte);
+    const det = Object.entries(x.proSport).map(([sp, n]) => `${esc(sp)} ${n}`).join(" · ");
+    return `<div class="card punktKarte" style="border-left:4px solid ${farbeVon(x.p)}">${avatarHtml(x.p)}<div style="flex:1"><div class="hint" style="margin:0">${MED[platz] ?? platz + 1 + "."} ${esc(x.p)}</div><div class="punkte">${x.punkte}</div><div class="hint" style="margin:0">Punkte · ${x.sessions} Sessions · diesen Monat ${x.monat}</div>${det ? `<div class="hint" style="margin-top:2px">${det}</div>` : ""}</div></div>`;
+  }).join("");
+  if (!gewertet.length) html += `<div class="hint">Gezählt wird vom ${deDatum(s.start)}${s.start.slice(0, 4)} bis ${deDatum(s.ende)}${s.ende.slice(0, 4)}. Noch keine Sessions in diesem Zeitraum.</div>`;
+  const letzte = [...gewertet].sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 12);
+  if (letzte.length) {
+    html += `<h2>So kommen die Punkte zustande</h2><div class="card liste">` + letzte.map(x =>
+      `<div class="zeile"><span style="color:${farbeVon(x.person)}">●</span> ${deDatum(x.datum)} ${esc(x.person)} · ${esc(x.sport)}${x.km ? ` ${kgText(x.km)} km` : ""}<b class="${x.punkte ? "" : "null"}">${x.punkte ? "+" + x.punkte : "0" + (x.stufe ? ` (unter ${kgText(x.stufe)} km)` : "")}</b></div>`).join("")
+      + `<div class="hint">Pro Sportart zählt ein Eintrag pro Tag. Ein Gym-Training zählt automatisch.</div></div>`;
+  }
+
+  // Körper
+  const f = s.fuehrung;
+  const anzahl = {};
+  for (const m of MUSKELN) if (f[m]?.fuehrend) anzahl[f[m].fuehrend] = (anzahl[f[m].fuehrend] || 0) + 1;
+  html += `<h2>Wer ist am stärksten?</h2><div class="card">`
+    + `<div class="legende">${daten.personen.map(p => `<span><i style="background:${farbeVon(p)}"></i>${esc(p)} ${anzahl[p] || 0}</span>`).join("")}<span><i style="background:#666"></i>Gleichstand</span></div>`
+    + koerperSvg(m => f[m]?.fuehrend ? farbeVon(f[m].fuehrend) : f[m]?.gleichstand ? "#666" : "#4a4a4a")
+    + `<div class="hint" style="text-align:center">Muskel antippen für Details. Pro Übung gewinnt das schwerste Gewicht, bei gleichem Gewicht die meisten Wiederholungen. Die Muskelgruppe bekommt, wer die meisten ihrer Übungen gewinnt.</div>`
+    + `<div id="muskelDetail"></div></div>`;
+  $("standInhalt").innerHTML = html;
+  $("standNeu").onclick = () => { $("standNeu").textContent = "⏳"; laden().then(zeichneStand).catch(e => status($("status"), "err", esc(e.message))); };
+  for (const el of $("standInhalt").querySelectorAll("[data-muskel]")) el.onclick = () => { gewaehlterMuskel = el.dataset.muskel; zeigeMuskel(); };
+  zeigeMuskel();
+}
+function zeigeMuskel() {
+  const box = $("muskelDetail");
+  if (!box || !gewaehlterMuskel) return;
+  const r = daten.stand.fuehrung[gewaehlterMuskel];
+  const satz = s => s ? `${kgText(s.kg)} kg${s.w !== null ? ` × ${s.w}` : ""}` : "–";
+  for (const el of $("standInhalt").querySelectorAll("[data-muskel]")) el.setAttribute("stroke", el.dataset.muskel === gewaehlterMuskel ? "#fff" : "#1e1e1e");
+  if (!r || !r.details.length) {
+    box.innerHTML = `<div class="muskelBox"><b>${esc(gewaehlterMuskel)}</b><div class="hint">Keine Übung zugeordnet. In Einstellungen.md bei einer Übung unter „Muskeln“ eintragen.</div></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="muskelBox"><b>${esc(gewaehlterMuskel)}</b>: ${r.fuehrend ? `<span style="color:${farbeVon(r.fuehrend)}">${esc(r.fuehrend)} führt</span>` : r.gleichstand ? "Gleichstand" : "noch keine Einträge"}`
+    + (r.details.some(d => d.werte.some(w => w.s)) ? "" : `<div class="hint">Noch keine Einträge.</div>`)
+    + r.details.filter(d => d.werte.some(w => w.s)).map(d => `<div class="detail"><div>${esc(d.uebung)}</div>${d.werte.map(w => `<span class="${d.sieger.includes(w.p) ? "sieg" : ""}" style="${d.sieger.includes(w.p) ? `border-color:${farbeVon(w.p)}` : ""}">${esc(w.p)}: ${satz(w.s)}${d.sieger.length === 1 && d.sieger[0] === w.p ? " 🏆" : ""}</span>`).join("")}</div>`).join("")
+    + `</div>`;
+}
+
+const VERSION = "2026-12-16 v14 (nur heute, nur 2027)";
 
 // Lädt Übungen, Personen und Sportarten. Jede Datei einzeln, damit ein Fehler nicht alles leert.
 // Fällt auf die zuletzt erfolgreich geladene Liste zurück und zeigt eine Warnung.
 async function laden() {
-  const [log, einst, alt] = await Promise.allSettled([
+  const [log, einst, alt, sess] = await Promise.allSettled([
     ladeDatei("Training/Rohdaten/Gym-Log.md"),
     ladeDatei("Training/Einstellungen.md"),
     ladeDatei("Training/Training.md"), // ältere Versionen hatten das Gym-Log noch hier
+    ladeDatei("Training/Rohdaten/Sessions.md"),
   ]);
   const probleme = [];
   if (log.status === "rejected" && log.reason?.status !== 404) probleme.push("Gym-Log.md: " + log.reason.message);
@@ -640,7 +1248,12 @@ async function laden() {
     neu.uebungen = e.uebungen;
     if (e.geldArten.length) neu.geldArten = e.geldArten;
     if (!e.uebungen.length) probleme.push("In Einstellungen.md wurde keine Tabelle „Übungen“ gefunden");
+    daten.start = e.start || "2027-01-01";
+    daten.ende = e.ende || "2027-12-31";
   }
+  daten.jahr = (daten.start || "2027").slice(0, 4);
+  daten.gym = log.status === "fulfilled" ? gymLogLesen(log.value.text, daten.jahr) : daten.gym || [];
+  datumAktualisieren();
   for (const u of imLog) if (!neu.uebungen.some(x => norm(x.name) === norm(u))) neu.uebungen.push({ name: u, gruppe: "Sonstige" });
 
   // Fallback: zuletzt erfolgreich geladene Daten
@@ -671,8 +1284,26 @@ async function laden() {
   zeichnePersonen();
   zeichneArten();
   zeichneGeldArten();
-  $("uebungen").innerHTML = "";
-  neueUebung();
+  einheitLaden();
+
+  // Stand: Punkte wie in Obsidian, Körper aus dem Gym-Log
+  const alle = daten.sportAlle?.length ? daten.sportAlle : [{ kuerzel: "G", name: "Gym" }, { kuerzel: "J", name: "Joggen", staffel: [10, 25, 62.5] }];
+  const sportNamen = Object.fromEntries(alle.map(x => [x.kuerzel, x.name]));
+  const staffel = Object.fromEntries(alle.filter(x => x.staffel).map(x => [norm(x.name), x.staffel]));
+  const gymName = sportNamen.G || "Gym";
+  const sessions = [
+    ...(sess.status === "fulfilled" ? sessionsLesen(sess.value.text, sportNamen) : []),
+    ...daten.gym.map(g => ({ person: g.person, datum: g.datum, sport: gymName, km: 0 })),
+  ];
+  if (sess.status === "rejected") probleme.push("Sessions.md: " + sess.reason.message);
+  const muskeln = [...new Set([...MUSKELN, ...daten.uebungen.flatMap(u => u.muskeln || [])])];
+  daten.stand = {
+    start: daten.start || "2027-01-01", ende: daten.ende || "2027-12-31",
+    gewertet: punkteWerten(sessions, staffel, daten.start || "2027-01-01", daten.ende || "2027-12-31"),
+    fuehrung: muskelFuehrung(daten.gym, daten.uebungen, daten.personen, muskeln),
+  };
+  if (!Object.keys(profilBilder).length) ladeProfilbilder().then(() => { if (bereich === "Stand") zeichneStand(); });
+  if (bereich === "Stand") zeichneStand();
 
   const w = $("warnung");
   w.classList.toggle("hidden", !probleme.length);
@@ -688,25 +1319,12 @@ async function speichern() {
   if (!person) return status(s, "err", bereich === "Geld" ? "Bitte zuerst oben auswählen, wer einträgt." : "Bitte zuerst oben auswählen, wer trainiert hat.");
   if (!datum) return status(s, "err", "Bitte ein Datum wählen.");
   if (bereich === "Geld") return speichernGeld(s, datum);
+  if (datum !== heute()) { datumAktualisieren(); return status(s, "err", "Das Datum hat sich geändert (neuer Tag). Bitte nochmal prüfen und erneut tippen."); }
+  if (!imZeitraum(datum)) return status(s, "err", zeitraumFehler());
 
   let aendern, beschreibung, pfad = "Training/Rohdaten/Sessions.md";
   if (art === "Gym") {
-    const eintraege = [];
-    for (const k of document.querySelectorAll(".uebung")) {
-      const sel = k.querySelector(".name");
-      const uebung = (sel.value === "__neu" ? k.querySelector(".neu").value : sel.value).trim().replace(/\|/g, "");
-      const kg = k.querySelector(".kg").value.trim().replace(".", ",");
-      const wdh = [...k.querySelectorAll(".sets input")].map(i => i.value.trim()).filter(v => /^\d+$/.test(v));
-      if (!uebung && !kg && !wdh.length) continue;
-      if (!uebung) return status(s, "err", "Bei einer Übung fehlt der Name.");
-      if (!/^\d+(,\d+)?$/.test(kg)) return status(s, "err", `Bei ${uebung} fehlt das Gewicht (für Körpergewicht 0 eintragen).`);
-      eintraege.push({ uebung, wert: wdh.length ? `${kg}×${wdh.join("/")}` : kg });
-    }
-    if (!eintraege.length) return status(s, "err", "Bitte mindestens eine Übung ausfüllen.");
-    aendern = t => gymEintragen(t, person, datum, eintraege);
-    pfad = "Training/Rohdaten/Gym-Log.md";
-    beschreibung = `Gym (${eintraege.map(e => `${e.uebung} ${e.wert}`).join(", ")})`;
-  } else if (art === "Joggen") {
+    return gymAbschliessen(s, datum);  } else if (art === "Joggen") {
     const km = $("km").value.trim().replace(".", ",");
     if (!/^\d+(,\d+)?$/.test(km)) return status(s, "err", "Bitte die km als Zahl eintragen, z. B. 10,4.");
     aendern = t => sessionEintragen(t, person, datum, `J${km}`);
@@ -889,7 +1507,9 @@ async function verbinden() {
   }
 }
 
-$("datum").value = heute();
+datumAktualisieren();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) datumAktualisieren(); });
+setInterval(datumAktualisieren, 60000);
 $("sport").onchange = zeigeSportKm;
 $("geldArt").onchange = zeigeGewinn;
 $("geldEinnahme").oninput = zeigeGewinn;
@@ -900,7 +1520,11 @@ for (const b of ["geld", "training"]) {
 }
 zeichneBereiche();
 zeichneGeldArten();
-$("plusUebung").onclick = neueUebung;
+$("plusUebung").onclick = () => { $("auswahl").classList.toggle("hidden"); zeichneAuswahl(); };
+$("neueUebungOk").onclick = () => uebungHinzufuegen($("neueUebungName").value);
+$("neueUebungName").onkeydown = e => { if (e.key === "Enter") uebungHinzufuegen($("neueUebungName").value); };
+$("gymBearbeiten").onclick = () => { setzeAbgeschlossen(null); zeichneEinheit(); };
+$("bildModal").onclick = () => $("bildModal").classList.add("hidden");
 $("speichern").onclick = speichern;
 $("setupSpeichern").onclick = verbinden;
 $("zahnrad").onclick = () => {
