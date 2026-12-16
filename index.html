@@ -49,6 +49,7 @@
   .status a { color: var(--text); }
   .hint { font-size: 0.8em; color: var(--muted); margin-top: 6px; }
   .hint a { color: inherit; text-decoration: underline; }
+  .hinweisBox { background: var(--card); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 10px 12px; margin: 12px 0 4px; font-size: 0.9em; }
   .heute { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: var(--card); }
   .uebung-kopf { display: flex; justify-content: space-between; align-items: center; }
   .hidden { display: none !important; }
@@ -151,7 +152,7 @@
     </div>
 
     <div id="trainingBereich">
-    <div class="status err hidden" id="zeitraumWarnung" style="display:block"></div>
+    <div class="hinweisBox hidden" id="zeitraumWarnung"></div>
     <h2>Was</h2>
     <div class="chips" id="arten"></div>
 
@@ -297,8 +298,25 @@ function sessionEintragen(text, person, datum, kuerzel) {
   const nl = text.includes("\r\n") ? "\r\n" : "\n";
   const zeilen = text.split(/\r?\n/);
   const titel = `${MONATE[monat - 1]} ${jahr}`;
-  const t = findeTabelle(zeilen, h => norm(h) === norm(titel));
-  if (!t) throw new Error(`Tabelle „${titel}“ nicht gefunden.`);
+  let t = findeTabelle(zeilen, h => norm(h) === norm(titel));
+  if (!t) {
+    // Monat fehlt (z. B. Dezember 2026 vor der Challenge): Tabelle anlegen, nach Datum einsortiert
+    const tageImMonat = new Date(jahr, monat, 0).getDate();
+    const wt = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+    const kopf = ["Name", ...Array.from({ length: tageImMonat }, (_, i) => `${wt[new Date(jahr, monat - 1, i + 1).getDay()]} ${i + 1}`)];
+    const block = ["#### " + titel, "", zeileAus(kopf), zeileAus(kopf.map((_, i) => (i ? ":-:" : "----"))), ...(daten.personen || [person]).map(p => zeileAus(kopf.map((_, i) => (i ? "" : p)))), ""];
+    const wert = (j, m) => j * 12 + m;
+    let pos = -1;
+    zeilen.forEach((z, i) => {
+      const h = z.trim().match(/^#+\s+([A-Za-zÄÖÜäöü]+)\s+(\d{4})$/);
+      if (!h || pos >= 0) return;
+      const mi = MONATE.findIndex(x => norm(x) === norm(h[1]));
+      if (mi >= 0 && wert(Number(h[2]), mi) > wert(jahr, monat - 1)) pos = i;
+    });
+    if (pos < 0) { while (zeilen.length && !zeilen[zeilen.length - 1].trim()) zeilen.pop(); zeilen.push(""); pos = zeilen.length; }
+    zeilen.splice(pos, 0, ...block);
+    t = findeTabelle(zeilen, h => norm(h) === norm(titel));
+  }
 
   const kopf = zellenAus(zeilen[t.start]);
   const spalte = kopf.findIndex((k, i) => i > 0 && Number((k.match(/(\d{1,2})\s*$/) || [])[1]) === tag);
@@ -933,15 +951,19 @@ function datumAktualisieren() {
   g.min = z.min; g.max = z.max;
   if (!g.value || g.value < z.min || g.value > z.max) g.value = z.max;
   const mn = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  const t = new Date(), mon = i => mn[(i + 12) % 12];
+  const naechster5 = new Date(t.getFullYear(), t.getMonth() + 1, 5), dieser5 = new Date(t.getFullYear(), t.getMonth(), 5);
+  const dmy = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
   $("geldDatumHinweis").textContent = z.min.slice(5, 7) === z.max.slice(5, 7)
-    ? `Erlaubt: ${mn[Number(z.min.slice(5, 7)) - 1]} bis heute.`
-    : `Erlaubt: noch bis zum 5. auch ${mn[Number(z.min.slice(5, 7)) - 1]}, dazu ${mn[Number(z.max.slice(5, 7)) - 1]} bis heute.`;
+    ? `Du kannst Einträge für ${mon(t.getMonth())} machen. Das geht noch bis zum ${dmy(naechster5)}, danach ist ${mon(t.getMonth())} gesperrt.`
+    : `Du kannst noch bis zum ${dmy(dieser5)} Einträge für ${mon(t.getMonth() - 1)} nachtragen, danach ist ${mon(t.getMonth() - 1)} gesperrt. Einträge für ${mon(t.getMonth())} gehen sowieso.`;
   const alt = $("datum").value, neu = heute();
   $("datum").value = neu;
   const wt = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][new Date(neu + "T12:00").getDay()];
   $("heuteText").textContent = `Heute, ${wt} ${deDatumJahr(neu)}`;
   const w = $("zeitraumWarnung");
-  w.textContent = imZeitraum(neu) ? "" : "⚠️ " + zeitraumFehler();
+  const st = daten.start || "2027-01-01", en = daten.ende || "2027-12-31";
+  w.textContent = neu < st ? `Vorlauf: Alles wird gespeichert, für die Punkte zählt es aber erst ab ${deDatumJahr(st)}.` : neu > en ? `Die Challenge ist am ${deDatumJahr(en)} zu Ende. Einträge werden gespeichert, zählen aber nicht mehr.` : "";
   w.classList.toggle("hidden", imZeitraum(neu));
   if (alt && alt !== neu) einheitLaden();
 }
@@ -967,7 +989,7 @@ const esc = t => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").re
 const bildUrl = (u, n = 0) => !u?.bild || istRepdb(u.bild) ? null : /^https?:/i.test(u.bild) ? (n ? null : u.bild) : `${BILD_BASIS}${encodeURIComponent(u.bild)}/${n}.jpg`;
 const uebungInfo = name => daten.uebungen.find(u => norm(u.name) === norm(name)) || { name, gruppe: "Sonstige" };
 
-let einheit = [];     // [{ name, saetze: [{kg, w}], edit: -1, info: "" }]
+let einheit = [];     // [{ name, basis: [{kg, w}] (heute schon vorher gespeichert), saetze: [{kg, w}] (in dieser Einheit), edit: -1, info: "" }]
 let warteschlange = Promise.resolve();
 const einheitKey = () => `${person}|${$("datum").value}`;
 const abgeschlossen = () => (JSON.parse(localStorage.getItem("gc-abgeschlossen") || "{}"))[einheitKey()];
@@ -976,24 +998,23 @@ function setzeAbgeschlossen(wert) {
   if (wert) a[einheitKey()] = wert; else delete a[einheitKey()];
   localStorage.setItem("gc-abgeschlossen", JSON.stringify(a));
 }
-const offeneListe = () => JSON.parse(localStorage.getItem("gc-einheit") || "{}");
+// Die laufende Einheit wird auf dem Gerät gemerkt (falls die Seite neu lädt), bis „Training abschließen“
+const offeneListe = () => JSON.parse(localStorage.getItem("gc-einheit2") || "{}");
 function merkeOffene() {
   const o = offeneListe();
-  o[einheitKey()] = einheit.map(u => u.name);
-  localStorage.setItem("gc-einheit", JSON.stringify(o));
+  for (const k of Object.keys(o)) if (!k.endsWith(heute())) delete o[k]; // alte Tage aufräumen
+  if (einheit.length) o[einheitKey()] = einheit.map(u => ({ name: u.name, basis: u.basis || [], saetze: u.saetze })); else delete o[einheitKey()];
+  localStorage.setItem("gc-einheit2", JSON.stringify(o));
 }
+const heuteSchon = name => ((daten.gym || []).find(g => norm(g.person) === norm(person) && g.datum === $("datum").value && norm(g.uebung) === norm(name))?.saetze || []).map(s => ({ ...s }));
 
-// Baut die heutige Einheit aus dem Gym-Log (bereits gespeicherte Sätze) und den zuletzt geöffneten Übungen
+// Holt nur die noch nicht abgeschlossene Einheit zurück. Abgeschlossene Trainings tauchen hier nicht mehr auf.
 function einheitLaden() {
   einheit = [];
   if (!person) return zeichneEinheit();
-  const d = $("datum").value;
-  const vorhanden = (daten.gym || []).filter(g => norm(g.person) === norm(person) && g.datum === d);
-  const namen = [...(offeneListe()[einheitKey()] || []), ...vorhanden.map(g => g.uebung)];
-  for (const n of namen) {
-    if (einheit.some(u => norm(u.name) === norm(n))) continue;
-    const g = vorhanden.find(x => norm(x.uebung) === norm(n));
-    einheit.push({ name: n, saetze: g ? g.saetze.map(s => ({ ...s })) : [], edit: -1, info: "" });
+  for (const u of offeneListe()[einheitKey()] || []) {
+    if (typeof u === "string" || einheit.some(x => norm(x.name) === norm(u.name))) continue;
+    einheit.push({ name: u.name, basis: u.basis || [], saetze: u.saetze || [], edit: -1, info: "" });
   }
   zeichneEinheit();
 }
@@ -1035,7 +1056,7 @@ function zeichneTagGruppenAktiv() {
 function uebungHinzufuegen(name) {
   name = String(name || "").trim().replace(/\|/g, "");
   if (!name) return;
-  if (!einheit.some(u => norm(u.name) === norm(name))) einheit.push({ name, saetze: [], edit: -1, info: "" });
+  if (!einheit.some(u => norm(u.name) === norm(name))) einheit.push({ name, basis: heuteSchon(name), saetze: [], edit: -1, info: "" });
   merkeOffene();
   $("auswahl").classList.add("hidden");
   $("neueUebungName").value = "";
@@ -1051,13 +1072,8 @@ function bildZeigen(u) {
 }
 
 function zeichneEinheit() {
-  const fertig = abgeschlossen();
-  $("gymAbgeschlossen").classList.toggle("hidden", !fertig);
-  $("gymOffen").classList.toggle("hidden", !!fertig);
-  if (fertig) {
-    $("gymAbgeschlossenText").textContent = `✓ Training vom ${deDatum($("datum").value)} abgeschlossen: ${fertig}`;
-    return;
-  }
+  $("gymAbgeschlossen").classList.add("hidden");
+  $("gymOffen").classList.remove("hidden");
   zeichneTagGruppen();
   zeichneAuswahl();
   const box = $("uebungen");
@@ -1070,10 +1086,10 @@ function zeichneEinheit() {
     const pz = posenHtml(info, "thumb");
     const bild = pz || bildUrl(info);
     const lm = letztesMal(u.name);
-    k.innerHTML = `<div class="ukopf">${pz || (bild ? `<img class="thumb" src="${esc(bild)}" alt="">` : "")}<div class="uname">${esc(u.name)}${lm ? `<div class="hint">Letztes Mal ${deDatum(lm.datum)}: ${esc(saetzeText(lm.saetze).replace(/×/g, " × "))}</div>` : ""}</div><button class="icon entfernen" title="Übung entfernen">✕</button></div>`;
+    k.innerHTML = `<div class="ukopf">${pz || (bild ? `<img class="thumb" src="${esc(bild)}" alt="">` : "")}<div class="uname">${esc(u.name)}${u.basis?.length ? `<div class="hint">Heute schon gespeichert: ${esc(saetzeText(u.basis).replace(/×/g, " × "))}. Neue Sätze kommen dazu.</div>` : ""}${lm ? `<div class="hint">Letztes Mal ${deDatum(lm.datum)}: ${esc(saetzeText(lm.saetze).replace(/×/g, " × "))}</div>` : ""}</div><button class="icon entfernen" title="Übung entfernen">✕</button></div>`;
     if (bild) k.querySelector(".thumb").onclick = () => bildZeigen(info);
     k.querySelector(".entfernen").onclick = () => {
-      if (u.saetze.length && !confirm(`${u.name} mit ${u.saetze.length} gespeicherten Sätzen löschen?`)) return;
+      if (u.saetze.length && !confirm(`${u.name}: die ${u.saetze.length} hier eingetragenen Sätze auch aus dem Gym-Log löschen?`)) return;
       const hatte = u.saetze.length;
       einheit.splice(ui, 1);
       merkeOffene();
@@ -1135,13 +1151,8 @@ function zeichneStatus(u) {
 
 // Speichert alle Sätze einer Übung als eine Zelle im Gym-Log (nacheinander, damit sich nichts überholt)
 function speichereUebung(u) {
-  const p = person, d = $("datum").value, name = u.name, wert = saetzeText(u.saetze);
-  if (!imZeitraum(d)) {
-    u.info = "⚠️ Nicht gespeichert: " + zeitraumFehler();
-    u.fehler = true;
-    zeichneStatus(u);
-    return warteschlange;
-  }
+  const p = person, d = $("datum").value, name = u.name, wert = saetzeText([...(u.basis || []), ...u.saetze]);
+  merkeOffene();
   u.info = "⏳ speichert …";
   zeichneStatus(u);
   warteschlange = warteschlange.then(async () => {
@@ -1194,8 +1205,11 @@ async function gymAbschliessen(s, datum) {
     }
     const ueb = einheit.filter(u => u.saetze.length);
     const text = `${ueb.length} Übung${ueb.length > 1 ? "en" : ""}, ${anzahl} ${anzahl > 1 ? "Sätze" : "Satz"}${extra}`;
-    setzeAbgeschlossen(text);
-    status(s, "ok", `💪 Training abgeschlossen: ${esc(text)}. Zählt als Gym-Session.`);
+    status(s, "ok", `💪 Training abgeschlossen und gespeichert: ${esc(text)}. ${imZeitraum(datum) ? "Zählt als Gym-Session." : `Zählt noch nicht für die Punkte (erst ab ${deDatumJahr(daten.start || "2027-01-01")}).`}`);
+    // Zurücksetzen für das nächste Training
+    einheit = [];
+    merkeOffene();
+    localStorage.removeItem("gc-tag");
     zeichneEinheit();
   } catch (e) {
     status(s, "err", "Fehler: " + esc(e.message));
@@ -1281,7 +1295,7 @@ function zeigeMuskel() {
     + `</div>`;
 }
 
-const VERSION = "2026-12-16 v16 (Nachweis nur mit Kamera)";
+const VERSION = "2026-12-16 v17 (Training setzt sich zurück, Eintragen ab sofort)";
 
 // Lädt Übungen, Personen und Sportarten. Jede Datei einzeln, damit ein Fehler nicht alles leert.
 // Fällt auf die zuletzt erfolgreich geladene Liste zurück und zeigt eine Warnung.
@@ -1387,7 +1401,6 @@ async function speichern() {
     return speichernGeld(s, gd);
   }
   if (datum !== heute()) { datumAktualisieren(); return status(s, "err", "Das Datum hat sich geändert (neuer Tag). Bitte nochmal prüfen und erneut tippen."); }
-  if (!imZeitraum(datum)) return status(s, "err", zeitraumFehler());
 
   let aendern, beschreibung, pfad = "Training/Rohdaten/Sessions.md";
   if (art === "Gym") {
