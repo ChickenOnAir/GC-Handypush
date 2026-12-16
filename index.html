@@ -48,6 +48,7 @@
   .status.err { display: block; background: color-mix(in srgb, var(--err) 20%, var(--card)); }
   .status a { color: var(--text); }
   .hint { font-size: 0.8em; color: var(--muted); margin-top: 6px; }
+  .hint a { color: inherit; text-decoration: underline; }
   .heute { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: var(--card); }
   .uebung-kopf { display: flex; justify-content: space-between; align-items: center; }
   .hidden { display: none !important; }
@@ -59,9 +60,14 @@
   .euro { position: relative; }
   .euro input { padding-right: 34px; }
   .euro::after { content: "€"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
   .tile { background: var(--bg); color: var(--text); padding: 0; overflow: hidden; display: flex; flex-direction: column; text-align: left; border: 1px solid var(--line); }
   .tile img, .tile .ohneBild { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #fff; display: block; }
+  .posen { display: flex; gap: 2px; background: #e3eef8; width: 100%; }
+  .posen .pan { flex: 1; position: relative; overflow: hidden; min-width: 0; }
+  .posen .pan img { position: absolute; display: block; max-width: none; height: auto; aspect-ratio: 1; object-fit: fill; background: none; }
+  .thumb.posen { width: 96px; height: auto; border-radius: 6px; overflow: hidden; flex: none; cursor: zoom-in; }
+  #bildModal .posen { border-radius: 8px; overflow: hidden; margin: 10px 0 4px; }
   .tile .ohneBild { background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 1.6em; color: var(--muted); }
   .tile span { padding: 6px 8px; font-size: 0.85em; line-height: 1.2; }
   .ukopf { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
@@ -78,6 +84,13 @@
   .satz .x { color: var(--muted); font-size: 0.85em; }
   .satz .ok { background: var(--accent); color: #fff; font-weight: 700; padding: 10px 14px; margin-left: auto; }
   .satzStatus:empty { display: none; }
+  #kamera { position: fixed; inset: 0; background: #000; z-index: 20; display: flex; flex-direction: column; }
+  #kamera.hidden { display: none; }
+  #kameraVideo { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+  #kamera .status { margin: 12px; }
+  .kameraLeiste { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); }
+  .kameraLeiste .ghost { width: auto; min-width: 96px; }
+  #kameraAusloesen { width: 72px; height: 72px; border-radius: 50%; background: #fff; border: 5px solid #888; padding: 0; flex: none; }
   #bildModal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
   #bildModal .modalInhalt { background: var(--card); border-radius: 12px; padding: 14px; max-width: 520px; width: 100%; }
   #bildModal .bilder { display: flex; gap: 8px; margin: 10px 0 4px; }
@@ -131,6 +144,10 @@
     <h2>Wann</h2>
     <div class="heute" id="heuteText"></div>
     <input type="hidden" id="datum">
+    <div id="geldDatumBox" class="hidden">
+      <input type="date" id="geldDatum">
+      <div class="hint" id="geldDatumHinweis"></div>
+    </div>
     </div>
 
     <div id="trainingBereich">
@@ -173,8 +190,9 @@
     </div>
 
     <div class="card">
-      <label for="trainingDateien" style="margin-top:0">Nachweis (Foto vom Training)</label>
-      <input id="trainingDateien" type="file" accept="image/*,application/pdf" multiple>
+      <label style="margin-top:0">Nachweis (Foto vom Training)</label>
+      <button type="button" class="ghost" id="trainingKamera">📷 Foto aufnehmen</button>
+      <input id="trainingDateien" type="file" accept="image/*" capture="environment" class="hidden">
       <div id="trainingDateiListe"></div>
       <div class="hint" id="trainingDateienInfo"></div>
     </div>
@@ -225,7 +243,17 @@
     <div class="status" id="status"></div>
   </section>
   <div class="hint" id="version" style="text-align:center;margin-top:24px"></div>
+  <div class="hint" style="text-align:center">Übungsbilder: Exercise data by <a href="https://repdb.co" rel="nofollow" target="_blank">RepDB (repdb.co)</a></div>
 </main>
+<div id="kamera" class="hidden">
+  <video id="kameraVideo" autoplay playsinline muted></video>
+  <div id="kameraFehler" class="status err hidden" style="display:block"></div>
+  <div class="kameraLeiste">
+    <button type="button" class="ghost" id="kameraAbbrechen">Abbrechen</button>
+    <button type="button" id="kameraAusloesen" aria-label="Foto aufnehmen"></button>
+    <button type="button" class="ghost" id="kameraWechseln">🔄</button>
+  </div>
+</div>
 <div id="bildModal" class="hidden"></div>
 
 
@@ -843,6 +871,8 @@ function zeichneBereiche() {
   $("geldBereich").classList.toggle("hidden", bereich !== "Geld");
   $("standBereich").classList.toggle("hidden", bereich !== "Stand");
   $("werWann").classList.toggle("hidden", bereich === "Stand");
+  $("heuteText").classList.toggle("hidden", bereich === "Geld");
+  $("geldDatumBox").classList.toggle("hidden", bereich !== "Geld");
   $("speichern").classList.toggle("hidden", bereich === "Stand");
   $("speichern").textContent = bereich === "Geld" ? "Speichern" : "Training abschließen";
   $("version").dataset.bereich = bereich;
@@ -885,7 +915,27 @@ const deDatumJahr = d => `${deDatum(d)}${d.slice(0, 4)}`;
 // Eingetragen wird immer nur für heute, und nur innerhalb der Challenge (start bis ende aus Einstellungen.md)
 const imZeitraum = d => d >= (daten.start || "2027-01-01") && d <= (daten.ende || "2027-12-31");
 const zeitraumFehler = () => `Die Challenge läuft vom ${deDatumJahr(daten.start || "2027-01-01")} bis ${deDatumJahr(daten.ende || "2027-12-31")}. Heute (${deDatumJahr(heute())}) kann kein Training eingetragen werden, es würde nicht zählen.`;
+// Geld: Einträge für den laufenden Monat, bis zum 5. auch noch für den Vormonat. Nie in die Zukunft.
+function geldZeitraum() {
+  const d = new Date();
+  const ab = d.getDate() <= 5 ? new Date(d.getFullYear(), d.getMonth() - 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
+  return { min: `${ab.getFullYear()}-${pad(ab.getMonth() + 1)}-01`, max: heute() };
+}
+function geldDatumPruefen(d) {
+  const z = geldZeitraum();
+  if (!d) return "Bitte ein Datum wählen.";
+  if (d > z.max) return "Das Datum liegt in der Zukunft.";
+  if (d < z.min) return `Für den ${deDatumJahr(d)} kann nichts mehr eingetragen werden. Erlaubt ist der laufende Monat und bis zum 5. auch noch der Vormonat, also ab ${deDatumJahr(z.min)}.`;
+  return null;
+}
 function datumAktualisieren() {
+  const z = geldZeitraum(), g = $("geldDatum");
+  g.min = z.min; g.max = z.max;
+  if (!g.value || g.value < z.min || g.value > z.max) g.value = z.max;
+  const mn = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  $("geldDatumHinweis").textContent = z.min.slice(5, 7) === z.max.slice(5, 7)
+    ? `Erlaubt: ${mn[Number(z.min.slice(5, 7)) - 1]} bis heute.`
+    : `Erlaubt: noch bis zum 5. auch ${mn[Number(z.min.slice(5, 7)) - 1]}, dazu ${mn[Number(z.max.slice(5, 7)) - 1]} bis heute.`;
   const alt = $("datum").value, neu = heute();
   $("datum").value = neu;
   const wt = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][new Date(neu + "T12:00").getDay()];
@@ -901,8 +951,20 @@ function datumAktualisieren() {
 
 const GYMLOG = "Training/Rohdaten/Gym-Log.md";
 const BILD_BASIS = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
+// Übungsbilder: Exercise data by RepDB (repdb.co). Bild-Spalte = RepDB-Kürzel, z. B. "tricep-pushdown".
+const REPDB = "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/";
+// Ausschnitt je Übung in % des Originalbilds [x, y, Breite, Höhe], damit wenig Rand bleibt
+const ZUSCHNITT = {"bench-press":[0.0,2.3,100.0,95.1],"incline-bench-press":[5.9,10.9,93.8,84.0],"decline-bench-press-barbell":[8.0,15.8,87.7,70.9],"db-bench-press":[4.9,15.2,89.8,75.4],"incline-db-press":[5.9,5.1,88.3,91.8],"chest-press-machine":[14.3,0.0,71.5,100.0],"smith-machine-bench-press":[1.8,0.0,96.5,99.4],"machine-chest-fly":[20.1,2.3,60.2,96.1],"db-fly":[4.3,14.3,93.4,75.8],"cable-fly":[2.5,1.2,94.9,98.8],"dips":[20.7,1.6,58.6,98.4],"push-up":[2.1,24.0,97.5,64.6],"seated-db-press":[17.8,3.1,64.5,95.7],"ohp":[12.1,4.9,75.8,95.1],"machine-shoulder-press":[9.0,2.1,84.4,96.9],"arnold-press":[17.6,0.0,65.0,97.7],"lateral-raise":[5.9,2.0,87.1,97.5],"cable-lateral-raise":[2.3,0.0,97.1,100.0],"plate-loaded-lateral-raise":[0.0,0.6,100.0,99.0],"dumbbell-front-raise":[33.6,2.0,44.9,97.1],"tricep-pushdown":[21.1,0.0,57.6,100.0],"v-bar-tricep-pushdown":[22.7,0.0,60.7,100.0],"cable-overhead-tricep-extension":[3.9,3.1,86.9,89.8],"ez-bar-lying-tricep-extension":[5.1,5.1,94.9,89.6],"close-grip-bench-press":[0.0,9.6,100.0,89.6],"tricep-kickback":[11.7,2.1,76.8,95.9],"machine-triceps-extension":[10.5,2.3,83.4,97.5],"deadlift":[13.9,2.1,77.3,97.9],"pull-up":[19.5,2.7,60.9,97.3],"chin-ups":[15.8,1.2,68.4,97.7],"assisted-pull-ups":[20.5,0.0,58.0,100.0],"lat-pulldown":[19.1,0.8,61.7,99.2],"v-bar-lat-pulldown":[21.3,1.2,57.4,98.2],"reverse-grip-lat-pulldown":[25.6,2.3,50.6,95.9],"straight-arm-pulldown":[0.0,0.4,100.0,98.8],"seated-cable-row":[8.8,2.3,83.6,95.7],"wide-grip-seated-cable-row":[1.4,0.0,98.6,96.5],"barbell-row":[0.0,2.5,100.0,93.0],"single-arm-db-row":[12.1,9.4,75.8,90.0],"t-bar-row":[2.1,11.3,92.6,77.3],"chest-supported-machine-row":[1.2,2.1,98.8,89.1],"machine-back-extension":[7.6,2.3,84.0,96.5],"back-extension":[10.7,5.5,77.9,91.4],"face-pull":[13.1,0.0,68.6,99.8],"rear-delt-fly":[24.6,2.9,52.7,95.7],"machine-reverse-fly":[13.7,1.6,74.0,96.9],"cable-reverse-fly":[0.0,0.6,100.0,99.2],"shrug":[15.4,0.0,68.2,100.0],"db-shrug":[27.1,2.0,45.7,97.3],"upright-row":[10.7,1.6,78.5,97.7],"barbell-curl":[11.9,2.5,76.2,97.5],"bicep-curl":[24.6,3.3,50.8,96.1],"ez-bar-curl":[15.8,3.7,68.4,95.3],"hammer-curl":[26.0,1.2,45.1,98.2],"preacher-curl":[8.6,1.4,80.3,98.6],"machine-bicep-curl":[18.6,1.4,64.3,98.6],"concentration-curl":[8.4,1.4,85.0,98.6],"cable-curl":[18.2,0.0,78.9,97.3],"incline-db-curl":[2.7,6.8,95.1,88.3],"wrist-curl":[14.6,2.1,70.7,96.3],"squat":[18.8,3.9,68.0,94.9],"front-squat":[11.3,4.3,77.3,93.8],"smith-machine-squat":[10.5,0.0,80.9,100.0],"hack-squat":[8.2,1.4,83.6,98.6],"leg-press":[0.0,0.0,100.0,98.8],"db-goblet-squat":[27.3,0.0,45.1,98.8],"bulgarian-split-squat":[19.1,2.3,80.9,97.7],"db-lunge":[18.2,3.7,63.7,96.3],"leg-extension":[12.1,7.8,77.3,89.1],"leg-curl":[2.7,16.0,96.3,72.9],"seated-leg-curl":[3.3,0.0,88.9,100.0],"romanian-deadlift":[25.2,2.3,49.0,96.7],"hip-thrust":[1.4,12.3,97.3,76.6],"hip-abduction":[11.9,1.4,76.2,98.6],"hip-adduction":[13.5,2.0,72.1,98.0],"standing-calf-raise":[20.7,0.0,56.4,98.8],"seated-calf-raise":[14.3,1.6,71.5,94.9],"machine-calf-raise":[20.7,0.0,56.4,98.8],"cable-crunch":[1.0,0.0,98.6,89.5],"machine-seated-crunch":[13.1,2.1,74.6,95.9],"crunches":[1.6,29.9,96.9,44.3],"hanging-leg-raise":[13.1,0.6,73.8,99.4],"captains-chair-knee-raise":[15.0,0.0,65.2,100.0],"russian-twist":[12.3,2.7,75.4,97.1],"dumbbell-side-bend":[28.7,1.4,45.5,95.5],"ab-wheel-rollout":[0.0,9.4,99.4,76.8]};
+const istRepdb = b => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(b || "");
+// Zwei Bilder nebeneinander (Start und Ende), zugeschnitten auf das Wichtige
+function posenHtml(u, cls = "") {
+  if (!istRepdb(u?.bild)) return null;
+  const [x, y, w, h] = ZUSCHNITT[u.bild] || [0, 0, 100, 100];
+  const pan = pose => `<div class="pan" style="aspect-ratio:${w} / ${h}"><img loading="lazy" alt="" src="${REPDB}${u.bild}-${pose}.webp" style="width:${(10000 / w).toFixed(2)}%;left:${(-x * 100 / w).toFixed(2)}%;top:${(-y * 100 / h).toFixed(2)}%" onerror="this.onerror=null;this.src='${REPDB}${u.bild}-main.webp'"></div>`;
+  return `<div class="posen ${cls}">${pan("start")}${pan("peak")}</div>`;
+}
 const esc = t => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-const bildUrl = (u, n = 0) => !u?.bild ? null : /^https?:/i.test(u.bild) ? (n ? null : u.bild) : `${BILD_BASIS}${encodeURIComponent(u.bild)}/${n}.jpg`;
+const bildUrl = (u, n = 0) => !u?.bild || istRepdb(u.bild) ? null : /^https?:/i.test(u.bild) ? (n ? null : u.bild) : `${BILD_BASIS}${encodeURIComponent(u.bild)}/${n}.jpg`;
 const uebungInfo = name => daten.uebungen.find(u => norm(u.name) === norm(name)) || { name, gruppe: "Sonstige" };
 
 let einheit = [];     // [{ name, saetze: [{kg, w}], edit: -1, info: "" }]
@@ -960,8 +1022,8 @@ function zeichneAuswahl() {
   const gruppe = zeichneTagGruppenAktiv();
   const liste = daten.uebungen.filter(u => (!gruppe || gruppe === "Alle" || u.gruppe === gruppe) && !einheit.some(e => norm(e.name) === norm(u.name)));
   $("tiles").innerHTML = liste.map(u => {
-    const b = bildUrl(u);
-    return `<button class="tile" data-name="${esc(u.name)}">${b ? `<img loading="lazy" src="${esc(b)}" alt="">` : `<div class="ohneBild">${esc(u.name.slice(0, 2))}</div>`}<span>${esc(u.name)}</span></button>`;
+    const b = bildUrl(u), pz = posenHtml(u);
+    return `<button class="tile" data-name="${esc(u.name)}">${pz || (b ? `<img loading="lazy" src="${esc(b)}" alt="">` : `<div class="ohneBild">${esc(u.name.slice(0, 2))}</div>`)}<span>${esc(u.name)}</span></button>`;
   }).join("") || `<div class="hint">Alle Übungen dieser Gruppe sind schon drin.</div>`;
   for (const b of $("tiles").querySelectorAll(".tile")) b.onclick = () => uebungHinzufuegen(b.dataset.name);
 }
@@ -982,9 +1044,9 @@ function uebungHinzufuegen(name) {
 }
 
 function bildZeigen(u) {
-  const b0 = bildUrl(u, 0), b1 = bildUrl(u, 1);
-  if (!b0) return;
-  $("bildModal").innerHTML = `<div class="modalInhalt"><b>${esc(u.name)}</b><div class="bilder"><img src="${esc(b0)}">${b1 ? `<img src="${esc(b1)}">` : ""}</div><div class="hint">Start und Ende der Bewegung. Tippen zum Schließen.</div></div>`;
+  const b0 = bildUrl(u, 0), b1 = bildUrl(u, 1), pz = posenHtml(u);
+  if (!b0 && !pz) return;
+  $("bildModal").innerHTML = `<div class="modalInhalt"><b>${esc(u.name)}</b>${pz || `<div class="bilder"><img src="${esc(b0)}">${b1 ? `<img src="${esc(b1)}">` : ""}</div>`}<div class="hint">Start und Ende der Bewegung. Tippen zum Schließen.${pz ? ` Bilder: <a href="https://repdb.co" rel="nofollow" target="_blank">RepDB</a>` : ""}</div></div>`;
   $("bildModal").classList.remove("hidden");
 }
 
@@ -1005,9 +1067,10 @@ function zeichneEinheit() {
     const k = document.createElement("div");
     k.className = "card uebung";
     k.dataset.name = u.name;
-    const bild = bildUrl(info);
+    const pz = posenHtml(info, "thumb");
+    const bild = pz || bildUrl(info);
     const lm = letztesMal(u.name);
-    k.innerHTML = `<div class="ukopf">${bild ? `<img class="thumb" src="${esc(bild)}" alt="">` : ""}<div class="uname">${esc(u.name)}${lm ? `<div class="hint">Letztes Mal ${deDatum(lm.datum)}: ${esc(saetzeText(lm.saetze).replace(/×/g, " × "))}</div>` : ""}</div><button class="icon entfernen" title="Übung entfernen">✕</button></div>`;
+    k.innerHTML = `<div class="ukopf">${pz || (bild ? `<img class="thumb" src="${esc(bild)}" alt="">` : "")}<div class="uname">${esc(u.name)}${lm ? `<div class="hint">Letztes Mal ${deDatum(lm.datum)}: ${esc(saetzeText(lm.saetze).replace(/×/g, " × "))}</div>` : ""}</div><button class="icon entfernen" title="Übung entfernen">✕</button></div>`;
     if (bild) k.querySelector(".thumb").onclick = () => bildZeigen(info);
     k.querySelector(".entfernen").onclick = () => {
       if (u.saetze.length && !confirm(`${u.name} mit ${u.saetze.length} gespeicherten Sätzen löschen?`)) return;
@@ -1218,7 +1281,7 @@ function zeigeMuskel() {
     + `</div>`;
 }
 
-const VERSION = "2026-12-16 v14 (nur heute, nur 2027)";
+const VERSION = "2026-12-16 v16 (Nachweis nur mit Kamera)";
 
 // Lädt Übungen, Personen und Sportarten. Jede Datei einzeln, damit ein Fehler nicht alles leert.
 // Fällt auf die zuletzt erfolgreich geladene Liste zurück und zeigt eine Warnung.
@@ -1318,7 +1381,11 @@ async function speichern() {
   const datum = $("datum").value;
   if (!person) return status(s, "err", bereich === "Geld" ? "Bitte zuerst oben auswählen, wer einträgt." : "Bitte zuerst oben auswählen, wer trainiert hat.");
   if (!datum) return status(s, "err", "Bitte ein Datum wählen.");
-  if (bereich === "Geld") return speichernGeld(s, datum);
+  if (bereich === "Geld") {
+    const gd = $("geldDatum").value, fehler = geldDatumPruefen(gd);
+    if (fehler) return status(s, "err", fehler);
+    return speichernGeld(s, gd);
+  }
   if (datum !== heute()) { datumAktualisieren(); return status(s, "err", "Das Datum hat sich geändert (neuer Tag). Bitte nochmal prüfen und erneut tippen."); }
   if (!imZeitraum(datum)) return status(s, "err", zeitraumFehler());
 
@@ -1472,8 +1539,122 @@ async function speichernGeld(s, datum) {
 const auswahl = { geld: [], training: [] };
 const DATEI_HINWEIS = {
   geld: "Wird im Repo unter Geld/Nachweise/ gespeichert und in der Tabelle verlinkt. Bei Verkäufen Kauf und Verkauf auswählen.",
-  training: "Wird unter Training/Nachweise/ gespeichert. Bei Joggen, Radfahren und Schwimmen ist Strava der Nachweis, ein Foto ist freiwillig.",
+  training: "Nur ein Foto, das jetzt mit der Kamera aufgenommen wird, keine Bilder aus der Galerie. Datum, Uhrzeit und Name werden ins Foto geschrieben. Wird unter Training/Nachweise/ gespeichert. Bei Joggen, Radfahren und Schwimmen ist Strava der Nachweis, ein Foto ist freiwillig.",
 };
+// ---------- Trainings-Nachweis: nur frisches Kamerafoto ----------
+// Normalfall: Live-Kamera im Formular (getUserMedia). Da gibt es gar keine Galerie.
+// Notfall (Kamera im Browser nicht erlaubt): Kamera-App über capture, dann wird das Aufnahmedatum geprüft.
+let kameraStream = null, kameraRichtung = "environment";
+const jetztText = () => { const d = new Date(); return `${["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()]} ${deDatumJahr(heute())} · ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+async function kameraStarten() {
+  kameraStoppen();
+  $("kameraFehler").classList.add("hidden");
+  try {
+    kameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: kameraRichtung, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    $("kameraVideo").srcObject = kameraStream;
+    await $("kameraVideo").play().catch(() => {});
+  } catch (e) {
+    const f = $("kameraFehler");
+    f.innerHTML = `Kamera geht nicht (${esc(e.name || e.message)}). Bitte den Kamerazugriff für diese Seite erlauben (iPhone: Einstellungen → Safari → Kamera). <button type="button" class="ghost" id="kameraApp" style="margin-top:8px">Stattdessen Kamera-App öffnen</button>`;
+    f.classList.remove("hidden");
+    $("kameraApp").onclick = () => { kameraSchliessen(); $("trainingDateien").click(); };
+  }
+}
+function kameraStoppen() { if (kameraStream) for (const t of kameraStream.getTracks()) t.stop(); kameraStream = null; }
+function kameraSchliessen() { kameraStoppen(); $("kamera").classList.add("hidden"); }
+function kameraOeffnen() {
+  if (!person) return status($("status"), "err", "Bitte zuerst oben auswählen, wer trainiert hat.");
+  if (!navigator.mediaDevices?.getUserMedia) return $("trainingDateien").click();
+  $("kamera").classList.remove("hidden");
+  kameraStarten();
+}
+// Schreibt Name, Datum und Uhrzeit unten ins Bild
+function stempeln(g, w, h) {
+  const text = `${person} · ${jetztText()} · GC Challenge`;
+  const fs = Math.max(16, Math.round(w / 32));
+  g.font = `600 ${fs}px system-ui, sans-serif`;
+  g.fillStyle = "rgba(0,0,0,.55)";
+  g.fillRect(0, h - fs * 1.9, w, fs * 1.9);
+  g.fillStyle = "#fff";
+  g.fillText(text, fs * 0.6, h - fs * 0.6);
+}
+async function kameraAusloesen() {
+  const v = $("kameraVideo");
+  if (!kameraStream || !v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext("2d");
+  g.drawImage(v, 0, 0);
+  stempeln(g, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+  const d = new Date();
+  const f = new File([blob], `Kamera ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.jpg`, { type: "image/jpeg", lastModified: d.getTime() });
+  f.gepruefterText = "📷 jetzt aufgenommen";
+  auswahl.training.push(f);
+  kameraSchliessen();
+  zeigeDateien("training");
+}
+
+// Aufnahmedatum (EXIF DateTimeOriginal) aus einem JPEG lesen, null wenn keins drin ist
+async function exifDatum(f) {
+  try {
+    const b = new DataView(await f.slice(0, 256 * 1024).arrayBuffer());
+    if (b.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o + 4 < b.byteLength) {
+      const m = b.getUint16(o), len = b.getUint16(o + 2);
+      if (m === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = b.getUint16(t) === 0x4949;
+        const u16 = x => b.getUint16(t + x, le), u32 = x => b.getUint32(t + x, le);
+        const lies = (ifd, tags) => { const n = u16(ifd), r = {}; for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12, tag = u16(e); if (tags.includes(tag)) r[tag] = u32(e + 8); } return r; };
+        const str = (x, n) => { let s = ""; for (let i = 0; i < n; i++) { const ch = b.getUint8(t + x + i); if (!ch) break; s += String.fromCharCode(ch); } return s; };
+        const ifd0 = lies(u32(4), [0x8769, 0x0132]);
+        let roh = null;
+        if (ifd0[0x8769]) roh = lies(ifd0[0x8769], [0x9003])[0x9003];
+        const wert = roh ? str(roh, 19) : ifd0[0x0132] ? str(ifd0[0x0132], 19) : "";
+        const m2 = wert.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})/);
+        return m2 ? `${m2[1]}-${m2[2]}-${m2[3]} ${m2[4]}:${m2[5]}` : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) break;
+      o += 2 + len;
+    }
+  } catch (e) { /* kein lesbares EXIF */ }
+  return null;
+}
+// Notfall-Weg (Kamera-App): Foto muss heute aufgenommen sein
+async function fotoPruefen(f) {
+  if (!f.type.startsWith("image/")) return { fehler: `„${f.name}“ ist kein Foto.` };
+  const ex = await exifDatum(f);
+  const heuteIso = heute();
+  if (ex) return ex.slice(0, 10) === heuteIso ? { text: `📷 aufgenommen ${deDatum(ex)} ${ex.slice(11)}` } : { fehler: `Das Foto ist vom ${deDatumJahr(ex)}. Es muss heute frisch aufgenommen sein.` };
+  const lm = new Date(f.lastModified || 0);
+  const lmIso = `${lm.getFullYear()}-${pad(lm.getMonth() + 1)}-${pad(lm.getDate())}`;
+  if (lmIso !== heuteIso) return { fehler: `Das Foto ist nicht von heute (${deDatumJahr(lmIso)}). Bitte jetzt ein neues aufnehmen.` };
+  if (Date.now() - lm.getTime() > 10 * 60 * 1000) return { fehler: "Das Foto ist älter als 10 Minuten und hat kein Aufnahmedatum. Bitte jetzt ein neues aufnehmen." };
+  return { text: "📷 ohne Aufnahmedatum (nur Dateizeit geprüft)" };
+}
+// Foto aus der Kamera-App: prüfen und wie die Live-Kamera mit Name/Datum stempeln
+async function kameraAppFotos(dateien) {
+  for (const f of dateien) {
+    const p = await fotoPruefen(f);
+    if (p.fehler) { status($("status"), "err", p.fehler); continue; }
+    try {
+      const bild = await createImageBitmap(f);
+      const faktor = Math.min(1, 2000 / Math.max(bild.width, bild.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bild.width * faktor); c.height = Math.round(bild.height * faktor);
+      const g = c.getContext("2d");
+      g.drawImage(bild, 0, 0, c.width, c.height);
+      stempeln(g, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      const neu = new File([blob], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
+      neu.gepruefterText = p.text;
+      auswahl.training.push(neu);
+    } catch (e) { status($("status"), "err", "Foto konnte nicht gelesen werden: " + e.message); }
+  }
+  zeigeDateien("training");
+}
+
 function zeigeDateien(b) {
   const liste = $(`${b}DateiListe`);
   liste.innerHTML = "";
@@ -1481,7 +1662,7 @@ function zeigeDateien(b) {
     const d = document.createElement("div");
     d.className = "datei";
     const n = document.createElement("span");
-    n.textContent = (f.type === "application/pdf" ? "📄 " : "🖼️ ") + f.name;
+    n.textContent = (f.type === "application/pdf" ? "📄 " : "🖼️ ") + f.name + (f.gepruefterText ? ` · ${f.gepruefterText}` : "");
     const x = document.createElement("button");
     x.className = "icon"; x.textContent = "✕"; x.title = "Nicht hochladen";
     x.onclick = () => { auswahl[b].splice(i, 1); zeigeDateien(b); };
@@ -1514,8 +1695,17 @@ $("sport").onchange = zeigeSportKm;
 $("geldArt").onchange = zeigeGewinn;
 $("geldEinnahme").oninput = zeigeGewinn;
 $("geldKosten").oninput = zeigeGewinn;
+$("trainingKamera").onclick = kameraOeffnen;
+$("kameraAbbrechen").onclick = kameraSchliessen;
+$("kameraAusloesen").onclick = kameraAusloesen;
+$("kameraWechseln").onclick = () => { kameraRichtung = kameraRichtung === "environment" ? "user" : "environment"; kameraStarten(); };
 for (const b of ["geld", "training"]) {
-  $(`${b}Dateien`).onchange = () => { auswahl[b].push(...$(`${b}Dateien`).files); $(`${b}Dateien`).value = ""; zeigeDateien(b); };
+  $(`${b}Dateien`).onchange = () => {
+    const f = [...$(`${b}Dateien`).files];
+    $(`${b}Dateien`).value = "";
+    if (b === "training") return kameraAppFotos(f);
+    auswahl[b].push(...f); zeigeDateien(b);
+  };
   zeigeDateien(b);
 }
 zeichneBereiche();
